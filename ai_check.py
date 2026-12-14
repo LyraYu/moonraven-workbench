@@ -106,11 +106,16 @@ def _image_part(path):
     return {"inline_data": {"mime_type": mt, "data": base64.b64encode(p.read_bytes()).decode()}}
 
 
-def check_prompt(task, locks):
+IN_ENGLISH = "\n\n（界面是英文：why 用一句英文写；rewrite 仍然用和原文一样的语言。）"
+REVIEW_IN_ENGLISH = "\n\n（界面是英文：checks 和 notes 都用英文写；全部对上就写 \"All match\"。）"
+
+
+def check_prompt(task, locks, lang="zh"):
     """task 至少要有 prompt_final、prompt_raw。"""
     fixed = task["prompt_final"].replace(task["prompt_raw"], "").strip()
     past = "；".join(f"「{k}」{v.get('why', '')}" for k, v in locks.get("replace", {}).items())
-    text = (f"{PROMPT_RULES}\n\n以前出过的错（供参考）：{past or '无'}\n\n"
+    rules = PROMPT_RULES + (IN_ENGLISH if lang == "en" else "")
+    text = (f"{rules}\n\n以前出过的错（供参考）：{past or '无'}\n\n"
             f"【固定部分】\n{fixed or '（无）'}\n\n【这一条】\n{task['prompt_raw']}")
     out = _ask([{"text": text}], PROMPT_SCHEMA)
     if out.get("rewrite", "").strip() == task["prompt_raw"].strip():
@@ -118,11 +123,12 @@ def check_prompt(task, locks):
     return out
 
 
-def review_image(task, image_path, ref_paths=()):
+def review_image(task, image_path, ref_paths=(), lang="zh"):
     img = _image_part(image_path)
     if not img:
         raise RuntimeError("这张图打不开，或者不是 png / jpg / webp")
-    parts = [{"text": f"{REVIEW_RULES}\n\n提示词：\n{task['prompt_final']}\n\n下面第一张是要检查的图。"}, img]
+    rules = REVIEW_RULES + (REVIEW_IN_ENGLISH if lang == "en" else "")
+    parts = [{"text": f"{rules}\n\n提示词：\n{task['prompt_final']}\n\n下面第一张是要检查的图。"}, img]
     refs = [r for r in (_image_part(p) for p in ref_paths) if r][:3]
     if refs:
         parts.append({"text": "下面是角色基准图："})

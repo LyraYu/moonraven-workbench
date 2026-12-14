@@ -86,33 +86,54 @@ anchor before.
 |---|---|
 | ![door](docs/example_door.jpg) | ![hook](docs/example_hook.jpg) |
 
-## Quick start
+## Use it yourself
 
-Requirements: Python 3.8 or later (standard library only, nothing to
-install) and a Gemini API key with billing enabled (image models have no free
-tier).
+You need Python 3.9 or later. Nothing else to install: the workbench uses only
+the Python standard library.
 
-1. Put the key in a file named `.env` in this folder:
-   `GEMINI_API_KEY=your_key`. The file is ignored by git.
-2. Windows: double-click `打开工作台.bat` ("open workbench"). On first run it
-   imports `试跑任务.csv` ("trial tasks") as batch 1 and opens the review page.
-3. Other systems:
+1. **Get the code.** On GitHub, click **Code → Download ZIP** and unzip it, or
+   `git clone` the repository.
+2. **Start it.**
+   - Windows: double-click `start-windows.bat`.
+   - Mac: double-click `start-mac.command`. The first time, macOS may say it
+     cannot check the developer: right-click the file, choose **Open**, then
+     **Open** again.
+   - Linux: run `./start-linux.sh`.
 
-```
-python wb.py import 试跑任务.csv --project 工作台试跑 --name first
-python review_server.py      # then open http://127.0.0.1:8765
-```
+   The review page opens in your browser at http://127.0.0.1:8765. Closing
+   the black window stops the workbench.
+3. **Try it for free first.** Click **New batch**, choose the `fake`
+   generator, and go through both gates. It makes placeholder images and
+   costs nothing.
+4. **Add a Gemini API key for real images.** Get a key in
+   [Google AI Studio](https://aistudio.google.com/apikey), then paste it on
+   the **Settings** page. Image models have no free tier (about US$0.04 per
+   image), so set a budget limit in your Google account first. The key is
+   saved only in the `.env` file in this folder, which git ignores. You can
+   also write the file yourself from `.env.example`.
 
-Everything can also be done from the command line: `preview`, `confirm`,
-`run`, `decide <task> keep|redo|drop --note "..."`, `record`, `status`
-(`python wb.py -h`).
+The page is in Chinese or English. It follows your browser language, and the
+link at the top right switches it. Only the page's own text is translated:
+your prompts, names and notes stay as you wrote them. When the page is in
+English, the AI pre-checks also answer in English.
 
-The review page and messages are in Chinese, because the studio works in
-Chinese.
+Everything can also be done from the command line: `import`, `preview`,
+`confirm`, `run`, `decide <task> keep|redo|drop --note "..."`, `record`,
+`status` (`python wb.py -h`). Command-line messages are in Chinese.
+
+## Spending and export
+
+The batch list shows how much real money has been spent so far, split into
+images and AI checks, and each batch page shows its own total. These are
+estimates from Google's price list; the Google bill is what counts.
+Placeholder images from `fake` are not counted.
+
+When a batch has kept images, **Download kept images** on the batch page
+gives a zip of the final version of each kept image.
 
 ## Styles, characters and word replacements
 
-**锁定词表** ("lock list") on the review page edits `locks.json` without
+**Lock list** (锁定词表) on the review page edits `locks.json` without
 touching the file: each project's style sentence, each character's lock text
 and reference images (upload, mark final or trial, remove), and the word
 replacements. Clearing a name and saving removes that item. Every save first
@@ -120,7 +141,7 @@ copies the old file into `锁定词表备份` ("lock list backups").
 
 ## Creating a batch
 
-On the review page, **新建一批** ("new batch") opens a form: pick the
+On the review page, **New batch** (新建一批) opens a form: pick the
 project, name the batch, then add tasks one by one — prompt, character,
 aspect ratio, number of images, generator, and reference images to upload.
 Uploaded references are saved in the `参考图` ("references") folder and
@@ -155,12 +176,15 @@ python test_gemini.py  # 13 checks: the Gemini generator against fake responses
 python test_page.py    # 14 checks: creating a batch from the page
 python test_locks.py   # 14 checks: editing styles, characters and replacements
 python test_ai.py      # 15 checks: the AI pre-checks against fake responses
+python test_i18n.py    # 48 checks: English page, settings, spending, export, forms from other sites
 ```
 
-None of them uses the network or spends money. Both run on GitHub Actions on
-every push.
+None of them uses the network or spends money. They run on GitHub Actions on
+every push, on Windows, macOS and Linux, with Python 3.9 and 3.13.
 
 ## Limits
 
 - The page creates image tasks only; video tasks are not built.
-- One local user. The review page listens on 127.0.0.1 only.
+- One person on one computer. The review page listens on 127.0.0.1 only, and
+  it refuses forms sent from any other website, so another page open in your
+  browser cannot start a paid batch.

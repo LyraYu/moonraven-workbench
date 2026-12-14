@@ -10,14 +10,17 @@ import datetime
 import html
 import io
 import json
+import os
 import pathlib
 import re
 import sys
 import urllib.parse
+import zipfile
 from email.parser import BytesParser
 from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import i18n
 import wb
 
 CSS = """
@@ -49,15 +52,16 @@ a{color:var(--blue-d)} .dim{color:var(--dim);font-size:13px}
 .prompt{white-space:pre-wrap;background:#f3f7f8;border-left:2px solid var(--line2);border-radius:0 6px 6px 0;padding:8px 12px;margin:8px 0;font-size:14px;line-height:1.75}
 .warn{color:var(--warn);font-size:13.5px;margin:4px 0}
 .tag{display:inline-block;border:1px solid var(--line2);border-radius:20px;padding:0 10px;font-size:12px;margin-right:8px;color:var(--ink2);background:#fff;vertical-align:1px}
-.tag.s-待审{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
-.tag.s-留{background:var(--ink);border-color:var(--ink);color:#fff}
-.tag.s-不要{background:#e7ecee;border-color:#e7ecee;color:var(--dim)}
+.tag.s-review{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.tag.s-kept{background:var(--ink);border-color:var(--ink);color:#fff}
+.tag.s-dropped{background:#e7ecee;border-color:#e7ecee;color:var(--dim)}
 button{font:inherit;font-size:14px;padding:6px 16px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;margin:0 6px 0 0;transition:border-color .15s,background .15s}
 button:hover{border-color:var(--blue)}
 button.main{background:var(--ink);border-color:var(--ink);color:#fff}
 button.main:hover{background:#2c3b5e;border-color:#2c3b5e}
-input[type=text],textarea,select,input[type=number]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink)}
-input[type=text]{width:100%;margin:8px 0}
+input[type=text],input[type=password],textarea,select,input[type=number]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink)}
+input[type=text],input[type=password]{width:100%;margin:8px 0}
+.nav a.lang{margin-left:6px;padding-left:18px;border-left:1px solid var(--line2);border-bottom:0}
 input[type=text]:focus,textarea:focus,select:focus,input[type=number]:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,168,196,.15)}
 input[type=file]{font-size:13px;color:var(--ink2)}
 textarea{width:100%;min-height:78px;margin:6px 0;line-height:1.7}
@@ -85,27 +89,52 @@ RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4"]
 
 
 def e(s):
+    """用户写的内容：转义，并包上记号，英文界面时不翻译。"""
+    return i18n.protect(html.escape(str(s if s is not None else "")))
+
+
+def es(s):
+    """系统自己的话（提醒、报错）：只转义，英文界面时按表翻译。"""
     return html.escape(str(s if s is not None else ""))
 
 
-NAV = [("/", "批次"), ("/new", "新建一批"), ("/locks", "锁定词表")]
+STATUS_KEY = {"待生成": "todo", "待审": "review", "留": "kept", "不要": "dropped"}
+
+
+def st(s):
+    """状态、取舍的显示文字。"""
+    return i18n.STATUS_EN.get(s, s) if i18n.lang() == "en" else s
+
+
+NAV = [("/", "批次"), ("/new", "新建一批"), ("/locks", "锁定词表"), ("/settings", "设置")]
 
 
 def page(title, body, active=None):
     """每一页都套同一个顶栏：logo、名字、三个入口。"""
     if active is None:
-        active = {"新建一批": "/new", "锁定词表": "/locks"}.get(title, "/")
+        active = {"新建一批": "/new", "锁定词表": "/locks", "设置": "/settings"}.get(title, "/")
     nav = "".join(f'<a href="{href}" class="{"on" if href == active else ""}">{name}</a>' for href, name in NAV)
+    other = "en" if i18n.lang() == "zh" else "zh"
+    nav += f'<a class=lang href="/lang/{other}">{"EN" if other == "en" else i18n.protect("中文")}</a>'
     bar = (f'<header class=bar><div class=in><a class=brand href="/"><img src="/static/logo.png" alt="">'
            f'<span class=name>Moon Raven<span class=sub>工作台 · WORKBENCH</span></span></a>'
            f'<nav class=nav>{nav}</nav></div></header>')
-    return (f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'
-            f'<title>{e(title)} · Moon Raven 工作台</title><link rel=icon href="/static/favicon.png">'
-            f"<style>{CSS}</style>{bar}<main>{body}</main>").encode("utf-8")
+    out = (f'<!doctype html><html lang="{"zh-CN" if i18n.lang() == "zh" else "en"}"><meta charset=utf-8>'
+           f'<meta name=viewport content="width=device-width,initial-scale=1">'
+           f'<title>{es(title)} · Moon Raven 工作台</title><link rel=icon href="/static/favicon.png">'
+           f"<style>{CSS}</style>{bar}<main>{body}</main>")
+    return i18n.translate(out).encode("utf-8")
 
 
 def cost_text(tasks):
     return "、".join(f"{v:g} {k}" for k, v in wb.totals(tasks).items()) or "0"
+
+
+def spent_line(sp, scope="一共"):
+    if not sp["total"]:
+        return ""
+    return (f'<p class=dim>{scope}约花了 {sp["total"]:g} 美元（出图 {sp["images"]:g}，AI 检查 {sp["ai"]:g}）。'
+            f'按 Google 价目表估算，实际以 Google 账单为准。</p>')
 
 
 def index(con):
@@ -114,13 +143,14 @@ def index(con):
         count = {}
         for t in wb.tasks_of(con, b["id"]):
             count[t["status"]] = count.get(t["status"], 0) + 1
-        tags = "".join(f'<span class="tag s-{e(k)}">{e(k)} {v}</span>' for k, v in count.items())
+        tags = "".join(f'<span class="tag s-{STATUS_KEY.get(k, "x")}">{st(k)} {v}</span>' for k, v in count.items())
         rows += (f'<div class=batch><a class=t href="/batch/{b["id"]}">第 {b["id"]} 批 · {e(b["project"])} · {e(b["name"])}</a>'
                  f'{tags}<span class="dim">{e(b["created_at"])}</span></div>')
     return page("工作台", f'<h1>所有批次</h1><p class=dim>生成器选 gemini 的出真图、花真钱；选 fake 的出占位图。'
                          f'每一批先过第一关（看提示词和花费），出完再过第二关（留、重做、不要）。</p>'
                          f'<p><a href="/new"><button class=main>新建一批</button></a> '
                          f'<a href="/locks"><button>锁定词表（画风、角色、替换词）</button></a></p>'
+                         f'{spent_line(wb.spending(con))}'
                          f'<h2>批次</h2>{rows or "<div class=empty>还没有批次。点上面的「新建一批」。</div>"}')
 
 
@@ -129,8 +159,8 @@ def card(con, t):
     items = ""
     if t["first_frame"] or t["last_frame"]:
         items += f"<li>首帧：{e(t['first_frame'] or '—')}　尾帧：{e(t['last_frame'] or '—')}</li>"
-    items += "".join(f"<li>参考图：{e(r['path'])}（{e(r['from'])}）</li>" for r in refs)
-    warns = "".join(f'<div class=warn>⚠ {e(w)}</div>' for w in json.loads(t["warnings"]))
+    items += "".join(f"<li>参考图：{e(r['path'])}（{es(r['from'])}）</li>" for r in refs)
+    warns = "".join(f'<div class=warn>⚠ {es(w)}</div>' for w in json.loads(t["warnings"]))
     atts = con.execute("SELECT * FROM attempts WHERE task_id=? ORDER BY n DESC", (t["id"],)).fetchall()
     img = '<div class=dim>还没生成</div>'
     hist = ""
@@ -140,37 +170,37 @@ def card(con, t):
         url = "/out/" + urllib.parse.quote(rel.as_posix())
         img = f'<a href="{url}" target=_blank><img src="{url}"></a><div class=dim>第 {shown["n"]} 次</div>'
     if atts and atts[0]["error"]:
-        warns += (f'<div class=warn>第 {atts[0]["n"]} 次生成失败：{e(atts[0]["error"])}'
+        warns += (f'<div class=warn>第 {atts[0]["n"]} 次生成失败：{es(atts[0]["error"])}'
                   f'（没出图；要重试，回到上面重新确认）</div>')
     ai = ""
     if t["status"] == "待生成" and t["ai_prompt"]:
         r = json.loads(t["ai_prompt"])
         stale = r.get("for_prompt") and r["for_prompt"] != t["prompt_raw"]
         if r.get("error"):
-            ai = f'<div class=ai><b>AI 查提示词</b>：没查成，{e(r["error"])}</div>'
+            ai = f'<div class=ai><b>AI 查提示词</b>没查成，{es(r["error"])}</div>'
         elif stale:
-            ai = '<div class=ai><b>AI 查提示词</b>：提示词改过了，上次的意见是针对旧版的，要的话再查一遍。</div>'
+            ai = '<div class=ai><b>AI 查提示词</b>提示词改过了，上次的意见是针对旧版的，要的话再查一遍。</div>'
         elif r.get("ok") and not r.get("risks"):
-            ai = '<div class=ai><b>AI 查提示词</b>：<span class=ok>没看出容易画错的地方</span></div>'
+            ai = '<div class=ai><b>AI 查提示词</b><span class=ok>没看出容易画错的地方</span></div>'
         else:
             risks = "".join(f"<li><b>{e(x['word'])}</b>：{e(x['why'])}</li>" for x in r.get("risks", []))
             rw = ""
             if r.get("rewrite"):
                 rw = (f'<div>建议改成：{e(r["rewrite"])}</div>'
                       f'<form class=inline method=post action="/ai/apply/{t["id"]}"><button>用这个改写</button></form>')
-            ai = f'<div class=ai><b>AI 查提示词</b>：<ul>{risks}</ul>{rw}</div>'
+            ai = f'<div class=ai><b>AI 查提示词</b><ul>{risks}</ul>{rw}</div>'
     if shown and shown["ai_review"]:
         r = json.loads(shown["ai_review"])
         if r.get("error"):
-            ai += f'<div class=ai><b>AI 看图</b>：没看成，{e(r["error"])}</div>'
+            ai += f'<div class=ai><b>AI 看图</b>没看成，{es(r["error"])}</div>'
         else:
             checks = "".join(f'<li class={"ok" if c.get("ok") else "no"}>{"✓" if c.get("ok") else "✗"} {e(c.get("item", ""))}</li>'
                              for c in r.get("checks", []))
             head = '<span class=ok>对上了</span>' if r.get("match") else '<span class=no>有没对上的地方</span>'
-            ai += f'<div class=ai><b>AI 看图（第 {shown["n"]} 次）</b>：{head}。{e(r.get("notes", ""))}<ul>{checks}</ul></div>'
+            ai += f'<div class=ai><b>AI 看图（第 {shown["n"]} 次）</b>{head}。{e(r.get("notes", ""))}<ul>{checks}</ul></div>'
     for a in atts:
         if a["decision"]:
-            hist += (f"<li>第 {a['n']} 次：{e(a['decision'])}"
+            hist += (f"<li>第 {a['n']} 次：{st(a['decision'])}"
                      + (f"——{e(a['decision_note'])}" if a["decision_note"] else "") + "</li>")
     form = ""
     if t["status"] == "待审":
@@ -185,9 +215,10 @@ def card(con, t):
     spec = " · ".join(x for x in [
         "视频" if t["kind"] == "video" else "图片", t["generator"], t["model"], t["mode"], t["ratio"],
         f"{t['duration']} 秒" if t["duration"] else "", f"{t['n']} 张" if t["kind"] != "video" else ""] if x)
+    spec = es(spec) if i18n.lang() == "en" else e(spec)
     return (f'<div class=card><div>{img}</div><div>'
-            f'<span class="tag s-{e(t["status"])}">{e(t["status"])}</span><b>第 {e(t["seq"])} 条</b> '
-            f'<span class=dim>{e(spec)} · 预计 {t["est_cost"]:g} {e(t["unit"])}</span>'
+            f'<span class="tag s-{STATUS_KEY.get(t["status"], "x")}">{st(t["status"])}</span><b>第 {es(t["seq"])} 条</b> '
+            f'<span class=dim>{spec} · 预计 {t["est_cost"]:g} {es(t["unit"])}</span>'
             f'<div class=prompt>{e(t["prompt_final"])}</div><ul>{items}{hist}</ul>{warns}{ai}{form}</div></div>')
 
 
@@ -211,10 +242,13 @@ def batch(con, bid):
                 f'<p class=dim>AI 对照提示词和角色基准图，说哪里没对上；留不留还是你定。</p></div>')
     else:
         gate = '<div class=gate><b>这一批审完了</b></div>'
+    kept = wb.kept_images(con, bid)
+    export = (f' · <a href="/export/{bid}">导出留下的图（{len(kept)} 张）</a>' if kept else "")
     cards = "".join(card(con, t) for t in tasks)
     return page(f"第 {bid} 批", f'<p class=back><a href="/">← 所有批次</a></p>'
                 f'<h1>第 {bid} 批 · {e(b["project"])} · {e(b["name"])}</h1>'
-                f'<p class=dim>建于 {e(b["created_at"])} · <a href="/record/{bid}">这一批的记录</a></p>{gate}{cards}')
+                f'<p class=dim>建于 {e(b["created_at"])} · <a href="/record/{bid}">这一批的记录</a>{export}</p>'
+                f'{spent_line(wb.spending(con, bid), "这一批")}{gate}{cards}')
 
 
 def task_row(i, locks):
@@ -235,7 +269,7 @@ def task_row(i, locks):
 def new_page(error="", locks=None):
     locks = locks or wb.load_locks()
     projects = "".join(f"<option>{e(p)}</option>" for p in locks.get("projects", {}))
-    err = f'<div class=err>{e(error)}</div>' if error else ""
+    err = f'<div class=err>{es(error)}</div>' if error else ""
     script = """<script>
 function addRow(){const rows=document.getElementById('rows');const last=rows.lastElementChild;
 const i=rows.children.length;const n=last.cloneNode(true);n.dataset.i=i;n.querySelector('.num').textContent=i+1;
@@ -324,7 +358,7 @@ STATUSES = ["定稿", "试验"]
 
 def locks_page(error="", saved=False):
     L = wb.load_locks()
-    msg = f'<div class=err>{e(error)}</div>' if error else (
+    msg = f'<div class=err>{es(error)}</div>' if error else (
         '<div class=gate><b>已保存。</b> 旧版本存进了「锁定词表备份」文件夹。</div>' if saved else "")
     # 项目画风
     prow = ""
@@ -339,10 +373,10 @@ def locks_page(error="", saved=False):
     for i, (name, c) in enumerate(chars):
         refs = ""
         for j, r in enumerate(c.get("refs", [])):
-            opts = "".join(f'<option{" selected" if r.get("status") == st else ""}>{st}</option>' for st in STATUSES)
+            opts = "".join(f'<option value="{e(x)}"{" selected" if r.get("status") == x else ""}>{x}</option>' for x in STATUSES)
             exists = wb.resolve(r["path"]).exists()
             thumb = (f'<img src="/ref/{urllib.parse.quote(r["path"])}" style="max-width:90px;max-height:90px;'
-                     f'vertical-align:middle;border:1px solid #d9ccb6;margin-right:8px">' if exists else
+                     f'vertical-align:middle;margin-right:10px">' if exists else
                      '<span class=warn>找不到文件</span> ')
             refs += (f'<div class=opts style="margin:6px 0">{thumb}<span class=dim>{e(r["path"])}</span>'
                      f'<input type=hidden name="ch_ref_path_{i}_{j}" value="{e(r["path"])}">'
@@ -355,7 +389,7 @@ def locks_page(error="", saved=False):
                  f'{refs}<div class=opts><label>加基准图 <input type=file name="ch_newref_{i}" '
                  f'accept="image/png,image/jpeg,image/webp" multiple></label>'
                  f'<label>新图的状态 <select name="ch_newref_status_{i}">'
-                 + "".join(f"<option>{st}</option>" for st in STATUSES) + '</select></label></div></div>')
+                 + "".join(f'<option value="{e(x)}">{x}</option>' for x in STATUSES) + '</select></label></div></div>')
     # 替换词
     rrow = ""
     reps = list(L.get("replace", {}).items()) + [("", {"to": "", "why": ""})]
@@ -420,7 +454,77 @@ def locks_from_form(fields, files):
     return out
 
 
+def key_status():
+    import generators
+    try:
+        return generators.api_key()
+    except RuntimeError:
+        return ""
+
+
+def save_key(key):
+    """把密钥写进代码文件夹的 .env（只改 GEMINI_API_KEY 这一行，其他行不动）。"""
+    key = key.strip()
+    if not key or any(c.isspace() for c in key):
+        raise wb.Stop("密钥不能有空格，也不能是空的")
+    env = wb.HERE / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.strip().startswith("GEMINI_API_KEY=")] + [f"GEMINI_API_KEY={key}"]
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def settings_page(saved=False, error=""):
+    key = key_status()
+    state = (f'已设置，结尾是 <b>…{es(key[-4:])}</b>' if key else
+             '还没设置。没有密钥也能用 fake 生成器试流程，出真图要密钥。')
+    msg = (f'<div class=err>{es(error)}</div>' if error else
+           '<div class=gate><b>密钥已保存。</b></div>' if saved else "")
+    zh_on, en_on = ("on", "") if i18n.lang() == "zh" else ("", "on")
+    return page("设置", f'<h1>设置</h1>{msg}'
+                f'<h2>Gemini 密钥</h2><p>{state}</p>'
+                f'<p class=dim>密钥在 Google AI Studio 免费申请：'
+                f'<a href="https://aistudio.google.com/apikey" target=_blank rel=noopener>aistudio.google.com/apikey</a>。'
+                f'出图按张收费，大约 0.04 美元一张；用之前先在 Google 那边设好预算上限。</p>'
+                f'<form method=post action="/settings"><input type=password name=key autocomplete=off '
+                f'placeholder="粘贴新的密钥" style="max-width:420px">'
+                f'<p><button class=main>保存密钥</button></p></form>'
+                f'<p class=dim>密钥只存在这台电脑上代码文件夹里的 .env 文件，不会上传。</p>'
+                f'<h2>界面语言</h2><p class=langs><a class="{zh_on}" href="/lang/zh">{i18n.protect("中文")}</a>'
+                f' · <a class="{en_on}" href="/lang/en">English</a></p>')
+
+
+def export_zip(con, bid):
+    b = con.execute("SELECT * FROM batches WHERE id=?", (bid,)).fetchone()
+    if not b:
+        raise wb.Stop(f"没有第 {bid} 批")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        for seq, path in wb.kept_images(con, bid):
+            z.write(path, f"{seq}_{pathlib.Path(path).name}")
+    name = f"{bid:03d}_{b['project']}_{b['name']}.zip"
+    return buf.getvalue(), name
+
+
 class H(BaseHTTPRequestHandler):
+    def pick_lang(self):
+        """先看 cookie；没有就看浏览器语言（中文浏览器给中文，其他给英文）。"""
+        for part in self.headers.get("Cookie", "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == "wb_lang" and v in i18n.LANGS:
+                return v
+        default = os.environ.get("WB_LANG")
+        if default in i18n.LANGS:
+            return default
+        return "zh" if self.headers.get("Accept-Language", "zh").lower().startswith("zh") else "en"
+
+    def same_origin(self):
+        """只接受从这个页面自己发来的表单，别的网站不能借你的浏览器来点"生成"。"""
+        origin = self.headers.get("Origin")
+        if not origin or origin == "null":
+            return origin is None
+        host = urllib.parse.urlparse(origin)
+        return host.hostname in ("127.0.0.1", "localhost") and host.port == self.server.server_address[1]
+
     def send(self, body, ctype="text/html; charset=utf-8", code=200):
         self.send_response(code); self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
@@ -429,6 +533,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(303); self.send_header("Location", where); self.end_headers()
 
     def do_GET(self):
+        i18n.set_lang(self.pick_lang())
         con = wb.db()
         parts = urllib.parse.unquote(self.path.split("?")[0]).strip("/").split("/")
         try:
@@ -436,6 +541,25 @@ class H(BaseHTTPRequestHandler):
                 self.send(index(con))
             elif parts[0] == "new":
                 self.send(new_page())
+            elif parts[0] == "settings":
+                self.send(settings_page(saved="saved" in self.path))
+            elif parts[0] == "lang" and len(parts) == 2 and parts[1] in i18n.LANGS:
+                ref = self.headers.get("Referer", "/")
+                where = urllib.parse.urlparse(ref).path or "/"
+                self.send_response(303)
+                self.send_header("Set-Cookie", f"wb_lang={parts[1]}; Path=/; Max-Age=31536000; SameSite=Lax")
+                self.send_header("Location", where if not where.startswith("/lang/") else "/")
+                self.end_headers()
+            elif parts[0] == "export":
+                data, name = export_zip(con, int(parts[1]))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition",
+                                 f"attachment; filename=\"batch_{int(parts[1]):03d}.zip\"; "
+                                 f"filename*=UTF-8''{urllib.parse.quote(name)}")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif parts[0] == "static" and len(parts) == 2:
                 f = (wb.HERE / "static" / parts[1]).resolve()
                 if f.parent != (wb.HERE / "static").resolve() or not f.is_file():
@@ -464,12 +588,22 @@ class H(BaseHTTPRequestHandler):
             else:
                 self.send(b"not found", code=404)
         except (wb.Stop, ValueError, IndexError) as err:
-            self.send(page("停", f"<h1>停</h1><p>{e(err)}</p><p><a href='/'>回去</a></p>"), code=400)
+            self.send(page("停", f"<h1>停</h1><p>{es(err)}</p><p><a href='/'>回去</a></p>"), code=400)
 
     def do_POST(self):
+        i18n.set_lang(self.pick_lang())
+        if not self.same_origin():
+            return self.send(b"forbidden: this form must be sent from the workbench page itself",
+                             "text/plain; charset=utf-8", 403)
         con = wb.db()
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         parts = self.path.strip("/").split("/")
+        if parts[0] == "settings":
+            try:
+                save_key(urllib.parse.parse_qs(body.decode("utf-8")).get("key", [""])[0])
+                return self.back("/settings?saved=1")
+            except wb.Stop as err:
+                return self.send(settings_page(error=str(err)), code=400)
         if parts[0] == "locks":
             try:
                 fields, files = parse_multipart(self.headers.get("Content-Type", ""), body)
@@ -491,7 +625,7 @@ class H(BaseHTTPRequestHandler):
                 return self.back(f"/batch/{bid}")
             if parts[0] == "ai" and parts[1] in ("prompts", "review"):
                 bid = int(parts[2])
-                (wb.ai_check_prompts if parts[1] == "prompts" else wb.ai_review_batch)(con, bid)
+                (wb.ai_check_prompts if parts[1] == "prompts" else wb.ai_review_batch)(con, bid, i18n.lang())
                 return self.back(f"/batch/{bid}")
             if parts[0] == "ai" and parts[1] == "apply":
                 tid = int(parts[2])
@@ -506,7 +640,7 @@ class H(BaseHTTPRequestHandler):
                 wb.edit_prompt(con, tid, form["prompt"][0])
             self.back(f"/batch/{t['batch_id']}")
         except (wb.Stop, KeyError, ValueError, TypeError) as err:
-            self.send(page("停", f"<h1>停</h1><p>{e(err)}</p><p><a href='/'>回去</a></p>"), code=400)
+            self.send(page("停", f"<h1>停</h1><p>{es(err)}</p><p><a href='/'>回去</a></p>"), code=400)
 
     def log_message(self, *a):
         pass

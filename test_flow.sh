@@ -9,7 +9,7 @@ want() { # want <期望的退出码> <说明> <命令...>
   "$@" >/dev/null 2>&1; got=$?
   if [ "$got" = "$exp" ]; then ok=$((ok+1)); echo "对  $what"; else bad=$((bad+1)); echo "错  $what（退出码 $got，应为 $exp）"; fi
 }
-W="python3 wb.py"
+W="${PYTHON:-python3} wb.py"
 want 0 "导入任务表"                    $W import tasks_example.csv --project 绘本小黑鸟试验 --name 自查
 want 1 "没预览就确认：拦住"            $W confirm 1
 want 1 "没确认就生成：拦住"            $W run 1

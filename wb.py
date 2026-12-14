@@ -15,6 +15,7 @@
 import argparse
 import csv
 import datetime
+import getpass
 import json
 import os
 import pathlib
@@ -215,6 +216,33 @@ def preview(con, bid):
     return todo
 
 
+def spending(con, bid=None):
+    """真花的钱（美元，按价目表估）：出图 + AI 检查。占位图的"演示点"不算。"""
+    where, args = ("WHERE t.batch_id=?", (bid,)) if bid else ("", ())
+    images = con.execute(f"SELECT COALESCE(SUM(a.cost),0) FROM attempts a JOIN tasks t ON t.id=a.task_id "
+                         f"{where}{' AND' if where else 'WHERE'} t.unit='美元'", args).fetchone()[0]
+    ai = 0.0
+    for (j,) in con.execute(f"SELECT t.ai_prompt FROM tasks t {where}", args):
+        ai += (json.loads(j).get("cost", 0) if j else 0)
+    for (j,) in con.execute(f"SELECT a.ai_review FROM attempts a JOIN tasks t ON t.id=a.task_id {where}", args):
+        ai += (json.loads(j).get("cost", 0) if j else 0)
+    images, ai = round(images, 4), round(ai, 4)
+    return {"images": images, "ai": ai, "total": round(images + ai, 4)}
+
+
+def kept_images(con, bid):
+    """这一批标了"留"的图：[(第几条, 文件路径)]。"""
+    out = []
+    for t in tasks_of(con, bid):
+        if t["status"] != "留":
+            continue
+        a = con.execute("SELECT output_path FROM attempts WHERE task_id=? AND decision='留' "
+                        "AND output_path IS NOT NULL ORDER BY n DESC LIMIT 1", (t["id"],)).fetchone()
+        if a and pathlib.Path(a["output_path"]).is_file():
+            out.append((t["seq"], a["output_path"]))
+    return out
+
+
 def totals(tasks):
     out = {}
     for t in tasks:
@@ -222,7 +250,8 @@ def totals(tasks):
     return out
 
 
-def confirm(con, bid, who="余玥"):
+def confirm(con, bid, who=None):
+    who = who or os.environ.get("WB_USER") or getpass.getuser()
     todo = pending(con, bid)
     if not todo:
         raise Stop("这一批没有待生成的任务")
@@ -303,7 +332,7 @@ def edit_prompt(con, task_id, new_raw):
 
 # ---------- AI 先看一遍（只给意见，不替人定） ----------
 
-def ai_check_prompts(con, bid):
+def ai_check_prompts(con, bid, lang="zh"):
     """第一关：让 AI 查这一批还没生成的提示词。返回 (查了几条, 花了多少美元)。"""
     import importlib
     import ai_check
@@ -315,7 +344,7 @@ def ai_check_prompts(con, bid):
     n, spent = 0, 0.0
     for t in todo:
         try:
-            res = ai_check.check_prompt(t, locks)
+            res = ai_check.check_prompt(t, locks, lang)
             spent += res.get("cost", 0)
             res["for_prompt"] = t["prompt_raw"]
             log(con, "AI查提示词", ("没看出问题" if res.get("ok") and not res.get("risks") else
@@ -343,7 +372,7 @@ def ai_apply_rewrite(con, task_id):
     con.commit()
 
 
-def ai_review_batch(con, bid):
+def ai_review_batch(con, bid, lang="zh"):
     """第二关：让 AI 先看一遍这一批等审的图。返回 (看了几张, 花了多少美元)。"""
     import importlib
     import ai_check
@@ -357,7 +386,7 @@ def ai_review_batch(con, bid):
                         "ORDER BY n DESC LIMIT 1", (t["id"],)).fetchone()
         refs = [str(resolve(r["path"])) for r in json.loads(t["refs"])]
         try:
-            res = ai_check.review_image(t, a["output_path"], refs)
+            res = ai_check.review_image(t, a["output_path"], refs, lang)
             spent += res.get("cost", 0)
             log(con, "AI看图", f"第 {a['n']} 次：{res.get('notes', '')}（约 {res.get('cost', 0):g} 美元）",
                 bid, t["id"])
