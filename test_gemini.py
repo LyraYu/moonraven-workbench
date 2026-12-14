@@ -61,7 +61,7 @@ def want(cond, what):
 
 
 con = wb.db()
-bid = wb.import_csv(con, "试跑任务.csv", "工作台试跑", "自查")
+bid = wb.import_csv(con, "tasks_gemini_example.csv", "工作台试跑", "自查")
 tasks = wb.tasks_of(con, bid)
 want(abs(sum(t["est_cost"] for t in tasks) - 0.078) < 1e-9, "两张图预计 0.078 美元")
 want(any("三爪铁钩" in t["prompt_final"] for t in tasks), "飞爪被自动换成三爪铁钩")

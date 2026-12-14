@@ -150,7 +150,9 @@ A new batch always stops at Gate 1.
 
 ## Task table
 
-For larger batches, a CSV file works too. One row per task. Columns: `seq, kind (image|video), generator (fake|gemini),
+For larger batches, a CSV file works too (examples: `tasks_example.csv` with
+the fake generator, `tasks_gemini_example.csv` with the two real images
+above). One row per task. Columns: `seq, kind (image|video), generator (fake|gemini),
 model, mode, ratio, duration, n, character, prompt, first_frame, last_frame,
 refs` (several references separated by `|`).
 
