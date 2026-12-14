@@ -49,13 +49,13 @@ class FakeGenerator:
             lines.append(prompt[i:i + 26])
         text = "".join(
             f'<text x="20" y="{34 + 24 * i}" font-size="{16 if i < 2 else 14}" '
-            f'fill="{"#50301c" if i < 2 else "#7a6a5c"}">{html.escape(s)}</text>'
+            f'fill="{"#1f2b46" if i < 2 else "#6b7590"}">{html.escape(s)}</text>'
             for i, s in enumerate(lines))
         svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
                f'viewBox="0 0 {w} {h}" font-family="serif">'
-               f'<rect width="{w}" height="{h}" fill="#f3ead8"/>'
+               f'<rect width="{w}" height="{h}" fill="#eaf2f3"/>'
                f'<rect x="6" y="6" width="{w - 12}" height="{h - 12}" fill="none" '
-               f'stroke="#50301c" stroke-dasharray="6 5"/>{text}</svg>')
+               f'stroke="#4fa8c4" stroke-dasharray="6 5"/>{text}</svg>')
         path = pathlib.Path(str(out_base) + ".svg")
         path.write_text(svg, encoding="utf-8")
         cost, _ = self.estimate(task)

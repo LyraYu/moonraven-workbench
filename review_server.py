@@ -21,34 +21,63 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import wb
 
 CSS = """
-body{font-family:"Noto Serif CJK SC","Songti SC","SimSun",serif;background:#f6f1e6;color:#3a2a1e;margin:0}
-main{max-width:1080px;margin:0 auto;padding:28px 24px 80px}
-h1{font-size:22px;font-weight:600;margin:0 0 4px} h2{font-size:17px;margin:34px 0 12px}
-a{color:#50301c} .dim{color:#8a7a6a;font-size:13px}
-.gate{border:1px solid #c9b79c;background:#fffaf0;padding:16px 18px;margin:18px 0}
+:root{--ink:#1f2b46;--ink2:#4b5770;--dim:#7d889c;--blue:#4fa8c4;--blue-d:#2f86a3;--gold:#c2a066;
+--page:#f1f5f6;--panel:#fbfdfd;--line:#dbe4e8;--line2:#c6d5dc;--sky1:#c4d9e1;--sky2:#dfeaee;--sky3:#ecf3f4;
+--warn:#9a5b3b;--ok:#2f7d6b;--no:#b0553e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);
+font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Helvetica Neue",Arial,sans-serif;font-size:14.5px;line-height:1.65}
+.bar{background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 60%,var(--sky3) 100%);border-bottom:1px solid var(--line2)}
+.bar .in{max-width:1080px;margin:0 auto;padding:16px 24px;display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
+.brand img{width:48px;height:48px}
+.brand .name{font-family:Georgia,"Times New Roman",serif;font-size:21px;letter-spacing:.05em;line-height:1.15}
+.brand .sub{display:block;font-family:"PingFang SC","Microsoft YaHei",sans-serif;font-size:11.5px;letter-spacing:.2em;color:var(--ink2);margin-top:3px}
+.nav{margin-left:auto;display:flex;gap:26px}
+.nav a{color:var(--ink2);text-decoration:none;font-size:14px;padding:4px 0;border-bottom:2px solid transparent}
+.nav a:hover{color:var(--ink)}
+.nav a.on{color:var(--ink);border-bottom-color:var(--gold)}
+main{max-width:1080px;margin:0 auto;padding:30px 24px 90px}
+h1{font-size:23px;font-weight:600;margin:0 0 4px;letter-spacing:.02em}
+h2{font-size:16.5px;font-weight:600;margin:34px 0 12px;display:flex;align-items:center;gap:9px}
+h2:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold)}
+a{color:var(--blue-d)} .dim{color:var(--dim);font-size:13px}
+.gate{background:var(--sky3);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:8px;padding:16px 20px;margin:20px 0}
 .gate b{font-size:16px}
-.card{display:grid;grid-template-columns:330px 1fr;gap:18px;border-top:1px solid #d9ccb6;padding:18px 0}
-.card img{max-width:330px;max-height:330px;border:1px solid #d9ccb6;background:#fff}
-.prompt{white-space:pre-wrap;background:#fbf6ea;border-left:2px solid #b89b6f;padding:8px 12px;margin:8px 0;font-size:14px;line-height:1.7}
-.warn{color:#a23b2a;font-size:13.5px;margin:3px 0}
-.tag{display:inline-block;border:1px solid #b89b6f;padding:0 8px;font-size:12.5px;margin-right:6px}
-.tag.s-待审{background:#a23b2a;color:#fff;border-color:#a23b2a}
-.tag.s-留{background:#50301c;color:#fff;border-color:#50301c}
-button{font:inherit;font-size:14px;padding:6px 16px;border:1px solid #50301c;background:#fff;color:#50301c;cursor:pointer;margin-right:6px}
-button.main{background:#50301c;color:#fff}
-input[type=text]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9b79c;width:100%;box-sizing:border-box;margin:8px 0;background:#fff}
+.card{display:grid;grid-template-columns:330px 1fr;gap:22px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
+.card img{max-width:100%;max-height:330px;border-radius:6px;border:1px solid var(--line);background:#fff;display:block}
+.prompt{white-space:pre-wrap;background:#f3f7f8;border-left:2px solid var(--line2);border-radius:0 6px 6px 0;padding:8px 12px;margin:8px 0;font-size:14px;line-height:1.75}
+.warn{color:var(--warn);font-size:13.5px;margin:4px 0}
+.tag{display:inline-block;border:1px solid var(--line2);border-radius:20px;padding:0 10px;font-size:12px;margin-right:8px;color:var(--ink2);background:#fff;vertical-align:1px}
+.tag.s-待审{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.tag.s-留{background:var(--ink);border-color:var(--ink);color:#fff}
+.tag.s-不要{background:#e7ecee;border-color:#e7ecee;color:var(--dim)}
+button{font:inherit;font-size:14px;padding:6px 16px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;margin:0 6px 0 0;transition:border-color .15s,background .15s}
+button:hover{border-color:var(--blue)}
+button.main{background:var(--ink);border-color:var(--ink);color:#fff}
+button.main:hover{background:#2c3b5e;border-color:#2c3b5e}
+input[type=text],textarea,select,input[type=number]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink)}
+input[type=text]{width:100%;margin:8px 0}
+input[type=text]:focus,textarea:focus,select:focus,input[type=number]:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,168,196,.15)}
+input[type=file]{font-size:13px;color:var(--ink2)}
+textarea{width:100%;min-height:78px;margin:6px 0;line-height:1.7}
 ul{padding-left:20px;font-size:13.5px;line-height:1.8;margin:6px 0}
-textarea,select,input[type=number],input[type=file]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9b79c;background:#fff;box-sizing:border-box}
-textarea{width:100%;min-height:76px;margin:6px 0;line-height:1.7}
-.row{border-top:1px solid #d9ccb6;padding:16px 0}
-.row .opts{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13.5px;color:#5a4a3a}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0}
+.row .opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:13.5px;color:var(--ink2)}
 .row .opts label{display:flex;gap:6px;align-items:center}
-.field{margin:10px 0}.field b{display:inline-block;width:110px;font-weight:600}
-.err{border:1px solid #a23b2a;color:#a23b2a;background:#fff4f0;padding:10px 14px;margin:14px 0}
-.ai{border:1px dashed #8a6f4a;background:#fbf7ee;padding:8px 12px;margin:8px 0;font-size:13.5px;line-height:1.7}
-.ai b{color:#50301c}.ai .ok{color:#3f6b3a}.ai .no{color:#a23b2a}
+.field{margin:12px 0}.field b{display:inline-block;width:110px;font-weight:600}
+.err{border:1px solid #e6c9bd;border-left:3px solid var(--no);color:var(--no);background:#fbf4f1;border-radius:8px;padding:10px 14px;margin:14px 0}
+.ai{border:1px dashed #a9cfdb;background:#f3f8f9;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13.5px;line-height:1.7}
+.ai b{color:var(--ink)}.ai .ok{color:var(--ok)}.ai .no{color:var(--no)}
 .inline{display:inline}
+.back{margin:0 0 6px;font-size:13px}.back a{color:var(--dim);text-decoration:none}.back a:hover{color:var(--blue-d)}
+.batch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+.batch a.t{color:var(--ink);text-decoration:none;font-weight:600;margin-right:6px}
+.batch a.t:hover{color:var(--blue-d)}
+.batch .dim{margin-left:auto}
+.empty{padding:26px;text-align:center;color:var(--dim);border:1px dashed var(--line2);border-radius:10px}
 """
+
 
 UPLOADS = wb.HERE / "参考图"
 RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4"]
@@ -59,9 +88,20 @@ def e(s):
     return html.escape(str(s if s is not None else ""))
 
 
-def page(title, body):
-    return (f"<!doctype html><meta charset=utf-8><title>{e(title)}</title><style>{CSS}</style>"
-            f"<main>{body}</main>").encode("utf-8")
+NAV = [("/", "批次"), ("/new", "新建一批"), ("/locks", "锁定词表")]
+
+
+def page(title, body, active=None):
+    """每一页都套同一个顶栏：logo、名字、三个入口。"""
+    if active is None:
+        active = {"新建一批": "/new", "锁定词表": "/locks"}.get(title, "/")
+    nav = "".join(f'<a href="{href}" class="{"on" if href == active else ""}">{name}</a>' for href, name in NAV)
+    bar = (f'<header class=bar><div class=in><a class=brand href="/"><img src="/static/logo.png" alt="">'
+           f'<span class=name>Moon Raven<span class=sub>工作台 · WORKBENCH</span></span></a>'
+           f'<nav class=nav>{nav}</nav></div></header>')
+    return (f'<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'
+            f'<title>{e(title)} · Moon Raven 工作台</title><link rel=icon href="/static/favicon.png">'
+            f"<style>{CSS}</style>{bar}<main>{body}</main>").encode("utf-8")
 
 
 def cost_text(tasks):
@@ -75,11 +115,13 @@ def index(con):
         for t in wb.tasks_of(con, b["id"]):
             count[t["status"]] = count.get(t["status"], 0) + 1
         tags = "".join(f'<span class="tag s-{e(k)}">{e(k)} {v}</span>' for k, v in count.items())
-        rows += (f'<p><a href="/batch/{b["id"]}">第 {b["id"]} 批 · {e(b["project"])} · {e(b["name"])}</a> '
-                 f'{tags}<span class="dim">{e(b["created_at"])}</span></p>')
-    return page("工作台", f"<h1>工作台</h1><p class=dim>Moon Raven · 生成器选 gemini 的出真图、花真钱；选 fake 的出占位图</p>"
-                         f'<p><a href="/new"><button class=main>新建一批</button></a> <a href="/locks"><button>锁定词表（画风、角色、替换词）</button></a></p>'
-                         f"<h2>批次</h2>{rows or '<p class=dim>还没有批次。点上面的「新建一批」。</p>'}")
+        rows += (f'<div class=batch><a class=t href="/batch/{b["id"]}">第 {b["id"]} 批 · {e(b["project"])} · {e(b["name"])}</a>'
+                 f'{tags}<span class="dim">{e(b["created_at"])}</span></div>')
+    return page("工作台", f'<h1>所有批次</h1><p class=dim>生成器选 gemini 的出真图、花真钱；选 fake 的出占位图。'
+                         f'每一批先过第一关（看提示词和花费），出完再过第二关（留、重做、不要）。</p>'
+                         f'<p><a href="/new"><button class=main>新建一批</button></a> '
+                         f'<a href="/locks"><button>锁定词表（画风、角色、替换词）</button></a></p>'
+                         f'<h2>批次</h2>{rows or "<div class=empty>还没有批次。点上面的「新建一批」。</div>"}')
 
 
 def card(con, t):
@@ -170,7 +212,7 @@ def batch(con, bid):
     else:
         gate = '<div class=gate><b>这一批审完了</b></div>'
     cards = "".join(card(con, t) for t in tasks)
-    return page(f"第 {bid} 批", f'<p class=dim><a href="/">← 所有批次</a></p>'
+    return page(f"第 {bid} 批", f'<p class=back><a href="/">← 所有批次</a></p>'
                 f'<h1>第 {bid} 批 · {e(b["project"])} · {e(b["name"])}</h1>'
                 f'<p class=dim>建于 {e(b["created_at"])} · <a href="/record/{bid}">这一批的记录</a></p>{gate}{cards}')
 
@@ -200,7 +242,7 @@ const i=rows.children.length;const n=last.cloneNode(true);n.dataset.i=i;n.queryS
 n.querySelectorAll('[name]').forEach(el=>{el.name=el.name.replace(/_\\d+$/,'_'+i);
 if(el.tagName==='TEXTAREA'||el.type==='file')el.value='';});rows.appendChild(n);}
 </script>"""
-    return page("新建一批", f'<p class=dim><a href="/">← 所有批次</a></p><h1>新建一批</h1>{err}'
+    return page("新建一批", f'<h1>新建一批</h1>{err}'
                 f'<form method=post action="/new" enctype="multipart/form-data">'
                 f'<div class=field><b>项目</b><select name=project_pick><option value="">（新项目，填右边）</option>{projects}</select> '
                 f'<input type=text name=project_new placeholder="新项目名" style="width:220px;display:inline-block"></div>'
@@ -323,7 +365,7 @@ def locks_page(error="", saved=False):
                  f'→<input type=text name="rep_to_{i}" value="{e(r.get("to", ""))}" placeholder="换成" style="width:240px">'
                  f'<input type=text name="rep_why_{i}" value="{e(r.get("why", ""))}" placeholder="为什么（会显示在提醒里）" '
                  f'style="width:300px"></div>')
-    return page("锁定词表", f'<p class=dim><a href="/">← 所有批次</a></p><h1>锁定词表</h1>{msg}'
+    return page("锁定词表", f'<h1>锁定词表</h1>{msg}'
                 f'<p class=dim>改完点最下面的「保存」。要删掉一个项目、角色或替换词，把它的名字清空再保存。'
                 f'每次保存前，旧的版本会自动备份。</p>'
                 f'<form method=post action="/locks" enctype="multipart/form-data">'
@@ -394,6 +436,11 @@ class H(BaseHTTPRequestHandler):
                 self.send(index(con))
             elif parts[0] == "new":
                 self.send(new_page())
+            elif parts[0] == "static" and len(parts) == 2:
+                f = (wb.HERE / "static" / parts[1]).resolve()
+                if f.parent != (wb.HERE / "static").resolve() or not f.is_file():
+                    return self.send(b"not found", "text/plain; charset=utf-8", 404)
+                self.send(f.read_bytes(), {".png": "image/png", ".svg": "image/svg+xml"}.get(f.suffix, "application/octet-stream"))
             elif parts[0] == "locks":
                 self.send(locks_page(saved="saved" in self.path))
             elif parts[0] == "ref":
