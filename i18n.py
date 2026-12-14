@@ -107,7 +107,7 @@ PHRASES = {
     "有没对上的地方": "Some things don't match", "对上了": "Matches",
     "为什么（会记进这一批的记录）": "Why? (saved to this batch's record)",
     "改这一条的提示词": "Change this prompt",
-    "首尾帧": "first/last frame", "视频": "video", "图片": "image", "· 预计": "· est.", "美元": "USD", "演示点": "demo points",
+    "首尾帧": "first/last frame", "视频": "video", "图片": "image", "· 预计": "· est.", "美元(估)": "USD (est.)", "美元（估）": "USD (est.)", "美元": "USD", "演示点": "demo points",
     # 一批 / batch
     "先看下面每一条的提示词、参考图和提醒。确认之后才会生成；真图一张要等十几秒到一分钟，点了之后页面会转一会儿。":
         "Check each prompt, reference and warning below. Nothing is generated until you confirm. "

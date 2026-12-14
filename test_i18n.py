@@ -107,6 +107,7 @@ want("Gate 1: 2 to generate, est. 12 demo points" in b2_en, "第一关的花费�
 want("Same prompt as batch 1, item 1" in b2_en, "一字不差的提醒翻成英文")
 want("Check failed: Can't reach Google: timed out" in b2_en, "AI 报错翻成英文")
 want("Attempt 1 failed: Google returned no image: SAFETY" in b2_en, "生成失败翻成英文")
+want("USD (est.)" in i18n.translate("0.039 美元(估)", "en"), "gemini 的单位翻成英文")
 want("容易画成船锚" in b2_en, "AI 的原话不动 / AI's own words untouched")
 locks_en = pages["locks"].decode()
 want('value="试验"' in locks_en and ">Trial<" in locks_en, "下拉框提交的值还是中文，显示的是英文 / option value kept")
@@ -118,9 +119,13 @@ want("第 1 批" in zh and i18n.P0 not in zh, "中文页正常、没有记号 / 
 i18n.translate = real_translate
 
 # ---- 花费 / spending ----
+con.execute("UPDATE tasks SET unit='美元(估)' WHERE id=?", (tasks[0]["id"],))
+con.execute("UPDATE attempts SET cost=0.039 WHERE task_id=?", (tasks[0]["id"],))
+con.commit()
 sp = wb.spending(con)
+want(abs(sp["images"] - 0.039) < 1e-9, f"gemini 出图的花费算进去 / gemini image cost counted: {sp}")
 want(abs(sp["ai"] - 0.0011) < 1e-9, f"AI 检查的花费加起来 / AI cost sums: {sp}")
-want(sp["images"] == 0, "占位图的演示点不算钱 / placeholder points are not money")
+want(abs(sp["total"] - 0.0401) < 1e-9, "占位图的演示点不算钱 / placeholder points are not money")
 
 # ---- 导出 / export ----
 data, name = rs.export_zip(con, b1)

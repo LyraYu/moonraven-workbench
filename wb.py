@@ -220,7 +220,7 @@ def spending(con, bid=None):
     """真花的钱（美元，按价目表估）：出图 + AI 检查。占位图的"演示点"不算。"""
     where, args = ("WHERE t.batch_id=?", (bid,)) if bid else ("", ())
     images = con.execute(f"SELECT COALESCE(SUM(a.cost),0) FROM attempts a JOIN tasks t ON t.id=a.task_id "
-                         f"{where}{' AND' if where else 'WHERE'} t.unit='美元'", args).fetchone()[0]
+                         f"{where}{' AND' if where else 'WHERE'} t.unit LIKE '美元%'", args).fetchone()[0]
     ai = 0.0
     for (j,) in con.execute(f"SELECT t.ai_prompt FROM tasks t {where}", args):
         ai += (json.loads(j).get("cost", 0) if j else 0)

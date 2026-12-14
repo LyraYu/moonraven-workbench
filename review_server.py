@@ -25,7 +25,7 @@ import wb
 
 CSS = """
 :root{--ink:#1f2b46;--ink2:#4b5770;--dim:#8a93a3;--line:#e1e7e9;--line2:#cbd5d9;--sky:#e3edf0;--blue:#4fa8c4;--gold:#c2a066;--ok:#3f7a6a;--no:#a2563f;--page:#f7f9f9;
---serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",Georgia,serif}
+--serif:Georgia,"Songti SC","Noto Serif CJK SC","Source Han Serif SC","Noto Serif SC","Microsoft YaHei","PingFang SC",serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:14.5px;line-height:1.7}
 .side{position:fixed;left:0;top:0;bottom:0;width:240px;background:var(--sky);display:flex;flex-direction:column;padding:30px 0 22px}
