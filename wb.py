@@ -93,7 +93,7 @@ def compose(row, locks, project):
     if style:
         parts.append(style)
     refs = [r.strip() for r in (row.get("refs") or "").split("|") if r.strip()]
-    ref_list = [{"path": r, "from": "任务表", "status": ""} for r in refs]
+    ref_list = [{"path": r, "from": "这一条的参考图", "status": ""} for r in refs]
     name = (row.get("character") or "").strip()
     if name:
         ch = locks.get("characters", {}).get(name)
@@ -119,19 +119,29 @@ def resolve(path):
 
 
 def import_csv(con, csv_path, project, name):
-    locks = load_locks()
     with open(csv_path, encoding="utf-8-sig", newline="") as f:
-        rows = [r for r in csv.DictReader(f) if (r.get("prompt") or "").strip()]
+        rows = list(csv.DictReader(f))
+    return create_batch(con, rows, project, name, pathlib.Path(csv_path).name)
+
+
+def create_batch(con, rows, project, name, source):
+    """建一批。rows 是一条条任务（和任务表的列同名的字典），来自 CSV 或审核页的表单。"""
+    rows = [r for r in rows if (r.get("prompt") or "").strip()]
     if not rows:
-        raise Stop("任务表里没有带提示词的行")
+        raise Stop("没有带提示词的任务")
+    if not (project or "").strip() or not (name or "").strip():
+        raise Stop("项目名和这一批的名字都要填")
+    for r in rows:   # 生成器名先查一遍，写错了整批不建
+        generators.get((r.get("generator") or "fake").strip())
+    locks = load_locks()
     cur = con.execute("INSERT INTO batches(project,name,created_at,source) VALUES(?,?,?,?)",
-                      (project, name, now(), pathlib.Path(csv_path).name))
+                      (project.strip(), name.strip(), now(), source))
     bid = cur.lastrowid
     for i, row in enumerate(rows, 1):
         kind = (row.get("kind") or "image").strip()
         gen_name = (row.get("generator") or "fake").strip()
         gen = generators.get(gen_name)
-        final, refs, warnings = compose(row, locks, project)
+        final, refs, warnings = compose(row, locks, project.strip())
         first = (row.get("first_frame") or "").strip()
         last = (row.get("last_frame") or "").strip()
         mode = (row.get("mode") or "").strip()
@@ -162,7 +172,7 @@ def import_csv(con, csv_path, project, name):
              (row.get("character") or "").strip(),
              row["prompt"].strip(), final, json.dumps(refs, ensure_ascii=False), first, last,
              json.dumps(warnings, ensure_ascii=False), est, unit))
-    log(con, "导入", f"{len(rows)} 条，来自 {pathlib.Path(csv_path).name}", bid)
+    log(con, "导入", f"{len(rows)} 条，来自 {source}", bid)
     con.commit()
     return bid
 

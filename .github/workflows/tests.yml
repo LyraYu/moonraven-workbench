@@ -16,3 +16,5 @@ jobs:
         run: sh test_flow.sh
       - name: Gemini generator (fake responses)
         run: python test_gemini.py
+      - name: New-batch page
+        run: python test_page.py

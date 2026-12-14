@@ -5,11 +5,17 @@
 
 页面上能做的和命令行一样：看一批的提示词和花费、确认生成、逐条 留/重做/不要。
 """
+import csv
+import datetime
 import html
+import io
 import json
 import pathlib
+import re
 import sys
 import urllib.parse
+from email.parser import BytesParser
+from email.policy import HTTP
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import wb
@@ -32,7 +38,18 @@ button{font:inherit;font-size:14px;padding:6px 16px;border:1px solid #50301c;bac
 button.main{background:#50301c;color:#fff}
 input[type=text]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9b79c;width:100%;box-sizing:border-box;margin:8px 0;background:#fff}
 ul{padding-left:20px;font-size:13.5px;line-height:1.8;margin:6px 0}
+textarea,select,input[type=number],input[type=file]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9b79c;background:#fff;box-sizing:border-box}
+textarea{width:100%;min-height:76px;margin:6px 0;line-height:1.7}
+.row{border-top:1px solid #d9ccb6;padding:16px 0}
+.row .opts{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13.5px;color:#5a4a3a}
+.row .opts label{display:flex;gap:6px;align-items:center}
+.field{margin:10px 0}.field b{display:inline-block;width:110px;font-weight:600}
+.err{border:1px solid #a23b2a;color:#a23b2a;background:#fff4f0;padding:10px 14px;margin:14px 0}
 """
+
+UPLOADS = wb.HERE / "参考图"
+RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4"]
+
 
 
 def e(s):
@@ -57,8 +74,9 @@ def index(con):
         tags = "".join(f'<span class="tag s-{e(k)}">{e(k)} {v}</span>' for k, v in count.items())
         rows += (f'<p><a href="/batch/{b["id"]}">第 {b["id"]} 批 · {e(b["project"])} · {e(b["name"])}</a> '
                  f'{tags}<span class="dim">{e(b["created_at"])}</span></p>')
-    return page("工作台", f"<h1>工作台</h1><p class=dim>Moon Raven · 任务表里 generator 写 gemini 的出真图、花真钱；写 fake 的出占位图</p>"
-                         f"<h2>批次</h2>{rows or '<p class=dim>还没有批次。用 wb.py import 导入一张任务表。</p>'}")
+    return page("工作台", f"<h1>工作台</h1><p class=dim>Moon Raven · 生成器选 gemini 的出真图、花真钱；选 fake 的出占位图</p>"
+                         f'<p><a href="/new"><button class=main>新建一批</button></a></p>'
+                         f"<h2>批次</h2>{rows or '<p class=dim>还没有批次。点上面的「新建一批」。</p>'}")
 
 
 def card(con, t):
@@ -124,6 +142,108 @@ def batch(con, bid):
                 f'<p class=dim>建于 {e(b["created_at"])} · <a href="/record/{bid}">这一批的记录</a></p>{gate}{cards}')
 
 
+def task_row(i, locks):
+    chars = "".join(f"<option>{e(c)}</option>" for c in locks.get("characters", {}))
+    ratios = "".join(f"<option{' selected' if r == '16:9' else ''}>{r}</option>" for r in RATIOS)
+    return (f'<div class=row data-i="{i}"><b>第 <span class=num>{i + 1}</span> 条</b>'
+            f'<textarea name="prompt_{i}" placeholder="这一张要画什么（画风句和角色锁定词会自动加在前面）"></textarea>'
+            f'<div class=opts>'
+            f'<label>角色 <select name="character_{i}"><option value="">无</option>{chars}</select></label>'
+            f'<label>比例 <select name="ratio_{i}">{ratios}</select></label>'
+            f'<label>张数 <input type=number name="n_{i}" value=1 min=1 max=4 style="width:64px"></label>'
+            f'<label>生成器 <select name="generator_{i}"><option value=gemini>gemini（真图）</option>'
+            f'<option value=fake>fake（占位图）</option></select></label>'
+            f'<label>参考图 <input type=file name="refs_{i}" accept="image/png,image/jpeg,image/webp" multiple></label>'
+            f'</div></div>')
+
+
+def new_page(error="", locks=None):
+    locks = locks or wb.load_locks()
+    projects = "".join(f"<option>{e(p)}</option>" for p in locks.get("projects", {}))
+    err = f'<div class=err>{e(error)}</div>' if error else ""
+    script = """<script>
+function addRow(){const rows=document.getElementById('rows');const last=rows.lastElementChild;
+const i=rows.children.length;const n=last.cloneNode(true);n.dataset.i=i;n.querySelector('.num').textContent=i+1;
+n.querySelectorAll('[name]').forEach(el=>{el.name=el.name.replace(/_\\d+$/,'_'+i);
+if(el.tagName==='TEXTAREA'||el.type==='file')el.value='';});rows.appendChild(n);}
+</script>"""
+    return page("新建一批", f'<p class=dim><a href="/">← 所有批次</a></p><h1>新建一批</h1>{err}'
+                f'<form method=post action="/new" enctype="multipart/form-data">'
+                f'<div class=field><b>项目</b><select name=project_pick><option value="">（新项目，填右边）</option>{projects}</select> '
+                f'<input type=text name=project_new placeholder="新项目名" style="width:220px;display:inline-block"></div>'
+                f'<div class=field><b>这一批的名字</b><input type=text name=name placeholder="比如：女科角色立绘第一轮" '
+                f'style="width:420px;display:inline-block"></div>'
+                f'<p class=dim>选了项目，项目的画风句会加在每条提示词前面；选了角色，角色的锁定词和基准图会自动挂上。'
+                f'建好之后先到第一关看提示词和花费，确认了才会出图。</p>'
+                f'<div id=rows>{task_row(0, locks)}</div>'
+                f'<p><button type=button onclick="addRow()">加一条</button></p>'
+                f'<p><button class=main>建好这一批，去第一关</button></p></form>'
+                f'<h2>或者导入一张任务表</h2>'
+                f'<form method=post action="/new" enctype="multipart/form-data">'
+                f'<div class=field><b>项目</b><select name=project_pick><option value="">（新项目，填右边）</option>{projects}</select> '
+                f'<input type=text name=project_new placeholder="新项目名" style="width:220px;display:inline-block"></div>'
+                f'<div class=field><b>这一批的名字</b><input type=text name=name style="width:420px;display:inline-block"></div>'
+                f'<div class=field><b>任务表 CSV</b><input type=file name=csv accept=".csv"></div>'
+                f'<p><button>导入</button></p></form>{script}')
+
+
+def parse_multipart(ctype, body):
+    """用自带的 email 模块拆 multipart 表单。返回 (文字字段, 文件列表[(字段名, 文件名, 内容)])。"""
+    msg = BytesParser(policy=HTTP).parsebytes(
+        b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body)
+    fields, files = {}, []
+    for part in msg.iter_parts():
+        name = part.get_param("name", header="content-disposition")
+        filename = part.get_filename()
+        data = part.get_payload(decode=True) or b""
+        if filename is not None:
+            if data:
+                files.append((name, filename, data))
+        else:
+            fields[name] = data.decode("utf-8")
+    return fields, files
+
+
+def save_ref(filename, data):
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    ext = pathlib.Path(filename).suffix.lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+        raise wb.Stop(f"参考图只收 png / jpg / webp：{filename}")
+    stem = re.sub(r"[^\w一-鿿-]+", "_", pathlib.Path(filename).stem)[:40] or "ref"
+    stamp = datetime.datetime.now(wb.SGT).strftime("%m%d_%H%M%S")
+    path = UPLOADS / f"{stamp}_{stem}{ext}"
+    k = 1
+    while path.exists():
+        k += 1
+        path = UPLOADS / f"{stamp}_{stem}_{k}{ext}"
+    path.write_bytes(data)
+    try:   # 放在代码文件夹里时存相对路径，整个文件夹挪走也找得到
+        return path.relative_to(wb.HERE).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def create_from_form(con, fields, files):
+    project = (fields.get("project_pick") or fields.get("project_new") or "").strip()
+    name = (fields.get("name") or "").strip()
+    csv_file = next((f for f in files if f[0] == "csv"), None)
+    if csv_file:
+        rows = list(csv.DictReader(io.StringIO(csv_file[2].decode("utf-8-sig"))))
+        return wb.create_batch(con, rows, project, name, csv_file[1])
+    rows = []
+    idx = sorted({int(k.rsplit("_", 1)[1]) for k in fields if k.startswith("prompt_")})
+    for i in idx:
+        if not fields.get(f"prompt_{i}", "").strip():
+            continue
+        refs = [save_ref(fn, data) for field, fn, data in files if field == f"refs_{i}"]
+        rows.append({"seq": str(len(rows) + 1), "kind": "image",
+                     "generator": fields.get(f"generator_{i}", "gemini"),
+                     "model": "", "ratio": fields.get(f"ratio_{i}", ""),
+                     "n": fields.get(f"n_{i}", "1"), "character": fields.get(f"character_{i}", ""),
+                     "prompt": fields[f"prompt_{i}"], "refs": "|".join(refs)})
+    return wb.create_batch(con, rows, project, name, "审核页表单")
+
+
 class H(BaseHTTPRequestHandler):
     def send(self, body, ctype="text/html; charset=utf-8", code=200):
         self.send_response(code); self.send_header("Content-Type", ctype)
@@ -138,6 +258,8 @@ class H(BaseHTTPRequestHandler):
         try:
             if parts == [""]:
                 self.send(index(con))
+            elif parts[0] == "new":
+                self.send(new_page())
             elif parts[0] == "batch":
                 self.send(batch(con, int(parts[1])))
             elif parts[0] == "record":
@@ -156,8 +278,16 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         con = wb.db()
-        form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8"))
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         parts = self.path.strip("/").split("/")
+        if parts[0] == "new":
+            try:
+                fields, files = parse_multipart(self.headers.get("Content-Type", ""), body)
+                bid = create_from_form(con, fields, files)
+                return self.back(f"/batch/{bid}")
+            except (wb.Stop, KeyError, ValueError, UnicodeDecodeError) as err:
+                return self.send(new_page(str(err).strip("'\"")), code=400)
+        form = urllib.parse.parse_qs(body.decode("utf-8"))
         try:
             if parts[0] == "confirm":
                 bid = int(parts[1]); wb.confirm(con, bid); wb.run(con, bid)

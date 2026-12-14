@@ -85,9 +85,18 @@ Everything can also be done from the command line: `preview`, `confirm`,
 The review page and messages are in Chinese, because the studio works in
 Chinese.
 
+## Creating a batch
+
+On the review page, **新建一批** ("new batch") opens a form: pick the
+project, name the batch, then add tasks one by one — prompt, character,
+aspect ratio, number of images, generator, and reference images to upload.
+Uploaded references are saved in the `参考图` ("references") folder and
+attached to the task. The same page can also import a task table (CSV).
+A new batch always stops at Gate 1.
+
 ## Task table
 
-One row per task. Columns: `seq, kind (image|video), generator (fake|gemini),
+For larger batches, a CSV file works too. One row per task. Columns: `seq, kind (image|video), generator (fake|gemini),
 model, mode, ratio, duration, n, character, prompt, first_frame, last_frame,
 refs` (several references separated by `|`).
 
@@ -110,13 +119,15 @@ A new generator is one class in `generators.py`.
 ```
 sh test_flow.sh        # 20 checks: the whole flow, and that both gates hold
 python test_gemini.py  # 13 checks: the Gemini generator against fake responses
+python test_page.py    # 14 checks: creating a batch from the page
 ```
 
-Neither test uses the network or spends money. Both run on GitHub Actions on
+None of them uses the network or spends money. Both run on GitHub Actions on
 every push.
 
 ## Limits
 
-- Tasks are written in a CSV file; the page cannot create tasks yet.
+- The page creates image tasks; video tasks and editing `locks.json` are
+  still done in files.
 - Images only. Video needs waiting for an asynchronous result and is not built.
 - One local user. The review page listens on 127.0.0.1 only.
