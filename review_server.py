@@ -45,6 +45,9 @@ textarea{width:100%;min-height:76px;margin:6px 0;line-height:1.7}
 .row .opts label{display:flex;gap:6px;align-items:center}
 .field{margin:10px 0}.field b{display:inline-block;width:110px;font-weight:600}
 .err{border:1px solid #a23b2a;color:#a23b2a;background:#fff4f0;padding:10px 14px;margin:14px 0}
+.ai{border:1px dashed #8a6f4a;background:#fbf7ee;padding:8px 12px;margin:8px 0;font-size:13.5px;line-height:1.7}
+.ai b{color:#50301c}.ai .ok{color:#3f6b3a}.ai .no{color:#a23b2a}
+.inline{display:inline}
 """
 
 UPLOADS = wb.HERE / "参考图"
@@ -75,7 +78,7 @@ def index(con):
         rows += (f'<p><a href="/batch/{b["id"]}">第 {b["id"]} 批 · {e(b["project"])} · {e(b["name"])}</a> '
                  f'{tags}<span class="dim">{e(b["created_at"])}</span></p>')
     return page("工作台", f"<h1>工作台</h1><p class=dim>Moon Raven · 生成器选 gemini 的出真图、花真钱；选 fake 的出占位图</p>"
-                         f'<p><a href="/new"><button class=main>新建一批</button></a></p>'
+                         f'<p><a href="/new"><button class=main>新建一批</button></a> <a href="/locks"><button>锁定词表（画风、角色、替换词）</button></a></p>'
                          f"<h2>批次</h2>{rows or '<p class=dim>还没有批次。点上面的「新建一批」。</p>'}")
 
 
@@ -97,6 +100,32 @@ def card(con, t):
     if atts and atts[0]["error"]:
         warns += (f'<div class=warn>第 {atts[0]["n"]} 次生成失败：{e(atts[0]["error"])}'
                   f'（没出图；要重试，回到上面重新确认）</div>')
+    ai = ""
+    if t["status"] == "待生成" and t["ai_prompt"]:
+        r = json.loads(t["ai_prompt"])
+        stale = r.get("for_prompt") and r["for_prompt"] != t["prompt_raw"]
+        if r.get("error"):
+            ai = f'<div class=ai><b>AI 查提示词</b>：没查成，{e(r["error"])}</div>'
+        elif stale:
+            ai = '<div class=ai><b>AI 查提示词</b>：提示词改过了，上次的意见是针对旧版的，要的话再查一遍。</div>'
+        elif r.get("ok") and not r.get("risks"):
+            ai = '<div class=ai><b>AI 查提示词</b>：<span class=ok>没看出容易画错的地方</span></div>'
+        else:
+            risks = "".join(f"<li><b>{e(x['word'])}</b>：{e(x['why'])}</li>" for x in r.get("risks", []))
+            rw = ""
+            if r.get("rewrite"):
+                rw = (f'<div>建议改成：{e(r["rewrite"])}</div>'
+                      f'<form class=inline method=post action="/ai/apply/{t["id"]}"><button>用这个改写</button></form>')
+            ai = f'<div class=ai><b>AI 查提示词</b>：<ul>{risks}</ul>{rw}</div>'
+    if shown and shown["ai_review"]:
+        r = json.loads(shown["ai_review"])
+        if r.get("error"):
+            ai += f'<div class=ai><b>AI 看图</b>：没看成，{e(r["error"])}</div>'
+        else:
+            checks = "".join(f'<li class={"ok" if c.get("ok") else "no"}>{"✓" if c.get("ok") else "✗"} {e(c.get("item", ""))}</li>'
+                             for c in r.get("checks", []))
+            head = '<span class=ok>对上了</span>' if r.get("match") else '<span class=no>有没对上的地方</span>'
+            ai += f'<div class=ai><b>AI 看图（第 {shown["n"]} 次）</b>：{head}。{e(r.get("notes", ""))}<ul>{checks}</ul></div>'
     for a in atts:
         if a["decision"]:
             hist += (f"<li>第 {a['n']} 次：{e(a['decision'])}"
@@ -117,7 +146,7 @@ def card(con, t):
     return (f'<div class=card><div>{img}</div><div>'
             f'<span class="tag s-{e(t["status"])}">{e(t["status"])}</span><b>第 {e(t["seq"])} 条</b> '
             f'<span class=dim>{e(spec)} · 预计 {t["est_cost"]:g} {e(t["unit"])}</span>'
-            f'<div class=prompt>{e(t["prompt_final"])}</div><ul>{items}{hist}</ul>{warns}{form}</div></div>')
+            f'<div class=prompt>{e(t["prompt_final"])}</div><ul>{items}{hist}</ul>{warns}{ai}{form}</div></div>')
 
 
 def batch(con, bid):
@@ -131,9 +160,13 @@ def batch(con, bid):
         gate = (f'<div class=gate><b>第一关：这 {len(todo)} 条要生成，预计 {e(cost_text(todo))}</b>'
                 f'<p class=dim>先看下面每一条的提示词、参考图和提醒。确认之后才会生成；'
                 f'真图一张要等十几秒到一分钟，点了之后页面会转一会儿。</p>'
-                f'<form method=post action="/confirm/{bid}"><button class=main>确认，开始生成</button></form></div>')
+                f'<form class=inline method=post action="/confirm/{bid}"><button class=main>确认，开始生成</button></form> '
+                f'<form class=inline method=post action="/ai/prompts/{bid}"><button>先让 AI 查一遍提示词（每条约 0.0005 美元）</button></form>'
+                f'<p class=dim>AI 只给意见，用不用由你定；查提示词不会出图。</p></div>')
     elif review:
-        gate = f'<div class=gate><b>第二关：{len(review)} 条等你看</b><p class=dim>每条选 留 / 重做 / 不要，写一句为什么。</p></div>'
+        gate = (f'<div class=gate><b>第二关：{len(review)} 条等你看</b><p class=dim>每条选 留 / 重做 / 不要，写一句为什么。</p>'
+                f'<form class=inline method=post action="/ai/review/{bid}"><button>先让 AI 看一遍这批图（每张约 0.001 美元）</button></form>'
+                f'<p class=dim>AI 对照提示词和角色基准图，说哪里没对上；留不留还是你定。</p></div>')
     else:
         gate = '<div class=gate><b>这一批审完了</b></div>'
     cards = "".join(card(con, t) for t in tasks)
@@ -174,7 +207,7 @@ if(el.tagName==='TEXTAREA'||el.type==='file')el.value='';});rows.appendChild(n);
                 f'<div class=field><b>这一批的名字</b><input type=text name=name placeholder="比如：女科角色立绘第一轮" '
                 f'style="width:420px;display:inline-block"></div>'
                 f'<p class=dim>选了项目，项目的画风句会加在每条提示词前面；选了角色，角色的锁定词和基准图会自动挂上。'
-                f'建好之后先到第一关看提示词和花费，确认了才会出图。</p>'
+                f'建好之后先到第一关看提示词和花费，确认了才会出图。要加项目画风或新角色，去<a href="/locks">锁定词表</a>。</p>'
                 f'<div id=rows>{task_row(0, locks)}</div>'
                 f'<p><button type=button onclick="addRow()">加一条</button></p>'
                 f'<p><button class=main>建好这一批，去第一关</button></p></form>'
@@ -244,6 +277,107 @@ def create_from_form(con, fields, files):
     return wb.create_batch(con, rows, project, name, "审核页表单")
 
 
+STATUSES = ["定稿", "试验"]
+
+
+def locks_page(error="", saved=False):
+    L = wb.load_locks()
+    msg = f'<div class=err>{e(error)}</div>' if error else (
+        '<div class=gate><b>已保存。</b> 旧版本存进了「锁定词表备份」文件夹。</div>' if saved else "")
+    # 项目画风
+    prow = ""
+    projects = list(L.get("projects", {}).items()) + [("", {"style": ""})]
+    for i, (name, p) in enumerate(projects):
+        prow += (f'<div class=row><div class=field><b>项目名</b><input type=text name="proj_name_{i}" value="{e(name)}" '
+                 f'placeholder="{"新项目名" if not name else ""}" style="width:280px;display:inline-block"></div>'
+                 f'<textarea name="proj_style_{i}" placeholder="这个项目每条提示词前面都会加的画风句">{e(p.get("style", ""))}</textarea></div>')
+    # 角色
+    crow = ""
+    chars = list(L.get("characters", {}).items()) + [("", {"lock": "", "refs": []})]
+    for i, (name, c) in enumerate(chars):
+        refs = ""
+        for j, r in enumerate(c.get("refs", [])):
+            opts = "".join(f'<option{" selected" if r.get("status") == st else ""}>{st}</option>' for st in STATUSES)
+            exists = wb.resolve(r["path"]).exists()
+            thumb = (f'<img src="/ref/{urllib.parse.quote(r["path"])}" style="max-width:90px;max-height:90px;'
+                     f'vertical-align:middle;border:1px solid #d9ccb6;margin-right:8px">' if exists else
+                     '<span class=warn>找不到文件</span> ')
+            refs += (f'<div class=opts style="margin:6px 0">{thumb}<span class=dim>{e(r["path"])}</span>'
+                     f'<input type=hidden name="ch_ref_path_{i}_{j}" value="{e(r["path"])}">'
+                     f'<input type=hidden name="ch_ref_note_{i}_{j}" value="{e(r.get("note", ""))}">'
+                     f'<label>状态 <select name="ch_ref_status_{i}_{j}">{opts}</select></label>'
+                     f'<label><input type=checkbox name="ch_ref_drop_{i}_{j}"> 从这个角色拿掉</label></div>')
+        crow += (f'<div class=row><div class=field><b>角色名</b><input type=text name="ch_name_{i}" value="{e(name)}" '
+                 f'placeholder="{"新角色名" if not name else ""}" style="width:280px;display:inline-block"></div>'
+                 f'<textarea name="ch_lock_{i}" placeholder="锁定词：每次都逐字加进提示词的外形描述">{e(c.get("lock", ""))}</textarea>'
+                 f'{refs}<div class=opts><label>加基准图 <input type=file name="ch_newref_{i}" '
+                 f'accept="image/png,image/jpeg,image/webp" multiple></label>'
+                 f'<label>新图的状态 <select name="ch_newref_status_{i}">'
+                 + "".join(f"<option>{st}</option>" for st in STATUSES) + '</select></label></div></div>')
+    # 替换词
+    rrow = ""
+    reps = list(L.get("replace", {}).items()) + [("", {"to": "", "why": ""})]
+    for i, (bad, r) in enumerate(reps):
+        rrow += (f'<div class=opts style="margin:8px 0">'
+                 f'<input type=text name="rep_from_{i}" value="{e(bad)}" placeholder="容易出错的词" style="width:200px">'
+                 f'→<input type=text name="rep_to_{i}" value="{e(r.get("to", ""))}" placeholder="换成" style="width:240px">'
+                 f'<input type=text name="rep_why_{i}" value="{e(r.get("why", ""))}" placeholder="为什么（会显示在提醒里）" '
+                 f'style="width:300px"></div>')
+    return page("锁定词表", f'<p class=dim><a href="/">← 所有批次</a></p><h1>锁定词表</h1>{msg}'
+                f'<p class=dim>改完点最下面的「保存」。要删掉一个项目、角色或替换词，把它的名字清空再保存。'
+                f'每次保存前，旧的版本会自动备份。</p>'
+                f'<form method=post action="/locks" enctype="multipart/form-data">'
+                f'<h2>项目画风</h2>{prow}<h2>角色</h2>{crow}'
+                f'<h2>替换词</h2><p class=dim>提示词里出现左边的词，导入时自动换成右边的，并在第一关提醒。</p>{rrow}'
+                f'<p><button class=main>保存</button></p></form>')
+
+
+def locks_from_form(fields, files):
+    def idx(prefix):
+        return sorted({int(k[len(prefix):].split("_")[0]) for k in fields if k.startswith(prefix)})
+    old = wb.load_locks()
+    out = {k: v for k, v in old.items() if k.startswith("_")}
+    out["projects"], out["characters"], out["replace"] = {}, {}, {}
+    for i in idx("proj_name_"):
+        name = fields.get(f"proj_name_{i}", "").strip()
+        if not name:
+            continue
+        if name in out["projects"]:
+            raise wb.Stop(f"项目名重复：{name}")
+        out["projects"][name] = {"style": fields.get(f"proj_style_{i}", "").strip()}
+    for i in idx("ch_name_"):
+        name = fields.get(f"ch_name_{i}", "").strip()
+        if not name:
+            continue
+        if name in out["characters"]:
+            raise wb.Stop(f"角色名重复：{name}")
+        lock = fields.get(f"ch_lock_{i}", "").strip()
+        if not lock:
+            raise wb.Stop(f"角色「{name}」没有锁定词")
+        refs = []
+        js = sorted({int(k.rsplit("_", 1)[1]) for k in fields if k.startswith(f"ch_ref_path_{i}_")})
+        for j in js:
+            if fields.get(f"ch_ref_drop_{i}_{j}"):
+                continue
+            ref = {"path": fields[f"ch_ref_path_{i}_{j}"], "status": fields.get(f"ch_ref_status_{i}_{j}", "")}
+            if fields.get(f"ch_ref_note_{i}_{j}"):
+                ref["note"] = fields[f"ch_ref_note_{i}_{j}"]
+            refs.append(ref)
+        for field, fn, data in files:
+            if field == f"ch_newref_{i}":
+                refs.append({"path": save_ref(fn, data), "status": fields.get(f"ch_newref_status_{i}", "试验")})
+        out["characters"][name] = {"lock": lock, "refs": refs}
+    for i in idx("rep_from_"):
+        bad = fields.get(f"rep_from_{i}", "").strip()
+        if not bad:
+            continue
+        to = fields.get(f"rep_to_{i}", "").strip()
+        if not to:
+            raise wb.Stop(f"替换词「{bad}」没写换成什么")
+        out["replace"][bad] = {"to": to, "why": fields.get(f"rep_why_{i}", "").strip() or "手动加的替换"}
+    return out
+
+
 class H(BaseHTTPRequestHandler):
     def send(self, body, ctype="text/html; charset=utf-8", code=200):
         self.send_response(code); self.send_header("Content-Type", ctype)
@@ -260,6 +394,15 @@ class H(BaseHTTPRequestHandler):
                 self.send(index(con))
             elif parts[0] == "new":
                 self.send(new_page())
+            elif parts[0] == "locks":
+                self.send(locks_page(saved="saved" in self.path))
+            elif parts[0] == "ref":
+                f = wb.resolve("/".join(parts[1:])).resolve()
+                if wb.HERE.resolve() not in f.parents or not f.is_file():
+                    return self.send(b"not found", code=404)
+                ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                         ".webp": "image/webp"}.get(f.suffix.lower(), "application/octet-stream")
+                self.send(f.read_bytes(), ctype)
             elif parts[0] == "batch":
                 self.send(batch(con, int(parts[1])))
             elif parts[0] == "record":
@@ -280,6 +423,13 @@ class H(BaseHTTPRequestHandler):
         con = wb.db()
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         parts = self.path.strip("/").split("/")
+        if parts[0] == "locks":
+            try:
+                fields, files = parse_multipart(self.headers.get("Content-Type", ""), body)
+                wb.save_locks(locks_from_form(fields, files))
+                return self.back("/locks?saved=1")
+            except (wb.Stop, KeyError, ValueError, UnicodeDecodeError) as err:
+                return self.send(locks_page(str(err).strip("'\"")), code=400)
         if parts[0] == "new":
             try:
                 fields, files = parse_multipart(self.headers.get("Content-Type", ""), body)
@@ -292,6 +442,15 @@ class H(BaseHTTPRequestHandler):
             if parts[0] == "confirm":
                 bid = int(parts[1]); wb.confirm(con, bid); wb.run(con, bid)
                 return self.back(f"/batch/{bid}")
+            if parts[0] == "ai" and parts[1] in ("prompts", "review"):
+                bid = int(parts[2])
+                (wb.ai_check_prompts if parts[1] == "prompts" else wb.ai_review_batch)(con, bid)
+                return self.back(f"/batch/{bid}")
+            if parts[0] == "ai" and parts[1] == "apply":
+                tid = int(parts[2])
+                wb.ai_apply_rewrite(con, tid)
+                t = con.execute("SELECT batch_id FROM tasks WHERE id=?", (tid,)).fetchone()
+                return self.back(f"/batch/{t['batch_id']}")
             tid = int(parts[1])
             t = con.execute("SELECT batch_id FROM tasks WHERE id=?", (tid,)).fetchone()
             if parts[0] == "decide":

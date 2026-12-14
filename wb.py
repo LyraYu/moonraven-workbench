@@ -59,6 +59,10 @@ def db():
     con = sqlite3.connect(DATA / "workbench.db")
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    # 老数据库补上后来加的列（AI 检查的结果）
+    for table, col in [("tasks", "ai_prompt"), ("attempts", "ai_review")]:
+        if col not in [r["name"] for r in con.execute(f"PRAGMA table_info({table})")]:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
     return con
 
 
@@ -71,6 +75,18 @@ def load_locks():
     if LOCKS.exists():
         return json.loads(LOCKS.read_text(encoding="utf-8"))
     return {"projects": {}, "characters": {}, "replace": {}}
+
+
+def save_locks(data):
+    """写回锁定词表。写之前把旧的存一份到「锁定词表备份」，不覆盖历史。"""
+    if LOCKS.exists():
+        backup = LOCKS.parent / "锁定词表备份"
+        backup.mkdir(exist_ok=True)
+        stamp = datetime.datetime.now(SGT).strftime("%Y%m%d_%H%M%S_%f")
+        (backup / f"locks_{stamp}.json").write_text(LOCKS.read_text(encoding="utf-8"), encoding="utf-8")
+    tmp = LOCKS.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, LOCKS)
 
 
 class Stop(Exception):
@@ -285,6 +301,75 @@ def edit_prompt(con, task_id, new_raw):
     con.commit()
 
 
+# ---------- AI 先看一遍（只给意见，不替人定） ----------
+
+def ai_check_prompts(con, bid):
+    """第一关：让 AI 查这一批还没生成的提示词。返回 (查了几条, 花了多少美元)。"""
+    import importlib
+    import ai_check
+    importlib.reload(ai_check)   # 改了检查规则不用重启
+    locks = load_locks()
+    todo = pending(con, bid)
+    if not todo:
+        raise Stop("这一批没有待生成的任务")
+    n, spent = 0, 0.0
+    for t in todo:
+        try:
+            res = ai_check.check_prompt(t, locks)
+            spent += res.get("cost", 0)
+            res["for_prompt"] = t["prompt_raw"]
+            log(con, "AI查提示词", ("没看出问题" if res.get("ok") and not res.get("risks") else
+                                   "；".join(f"{r['word']}：{r['why']}" for r in res.get("risks", [])))
+                + f"（约 {res.get('cost', 0):g} 美元）", bid, t["id"])
+            n += 1
+        except Exception as e:  # 查不了不影响出图，记下原因
+            res = {"error": str(e), "for_prompt": t["prompt_raw"]}
+            log(con, "AI查提示词失败", str(e), bid, t["id"])
+        con.execute("UPDATE tasks SET ai_prompt=? WHERE id=?", (json.dumps(res, ensure_ascii=False), t["id"]))
+        con.commit()
+    return n, round(spent, 5)
+
+
+def ai_apply_rewrite(con, task_id):
+    """把 AI 建议的改写用到这一条上（等于改提示词，要重新预览、确认）。"""
+    t = con.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+    if not t or not t["ai_prompt"]:
+        raise Stop("这一条还没有 AI 的意见")
+    rewrite = json.loads(t["ai_prompt"]).get("rewrite", "").strip()
+    if not rewrite:
+        raise Stop("AI 没有给改写")
+    edit_prompt(con, task_id, rewrite)
+    log(con, "用了AI的改写", rewrite, t["batch_id"], task_id)
+    con.commit()
+
+
+def ai_review_batch(con, bid):
+    """第二关：让 AI 先看一遍这一批等审的图。返回 (看了几张, 花了多少美元)。"""
+    import importlib
+    import ai_check
+    importlib.reload(ai_check)   # 改了检查规则不用重启
+    review = [t for t in tasks_of(con, bid) if t["status"] == "待审"]
+    if not review:
+        raise Stop("这一批没有等审的图")
+    n, spent = 0, 0.0
+    for t in review:
+        a = con.execute("SELECT * FROM attempts WHERE task_id=? AND output_path IS NOT NULL "
+                        "ORDER BY n DESC LIMIT 1", (t["id"],)).fetchone()
+        refs = [str(resolve(r["path"])) for r in json.loads(t["refs"])]
+        try:
+            res = ai_check.review_image(t, a["output_path"], refs)
+            spent += res.get("cost", 0)
+            log(con, "AI看图", f"第 {a['n']} 次：{res.get('notes', '')}（约 {res.get('cost', 0):g} 美元）",
+                bid, t["id"])
+            n += 1
+        except Exception as e:
+            res = {"error": str(e)}
+            log(con, "AI看图失败", str(e), bid, t["id"])
+        con.execute("UPDATE attempts SET ai_review=? WHERE id=?", (json.dumps(res, ensure_ascii=False), a["id"]))
+        con.commit()
+    return n, round(spent, 5)
+
+
 # ---------- 记录 ----------
 
 def record_md(con, bid):
@@ -319,6 +404,9 @@ def record_md(con, bid):
                 verdict += f"——{a['decision_note']}"
             lines.append(f"- 第 {a['n']} 次（{a['started_at']}）：花费 {a['cost']:g} {t['unit']}，"
                          f"文件 {a['output_path']}。{a['note']}。审核：{verdict}")
+            if a["ai_review"]:
+                r = json.loads(a["ai_review"])
+                lines.append(f"  - AI 看图：{r.get('notes') or r.get('error', '')}")
         lines.append("")
     lines += ["## 花费合计", ""] + [f"- {v:g} {k}" for k, v in spent.items()] + ["", "## 流水", ""]
     for l in con.execute("SELECT * FROM log WHERE batch_id=? ORDER BY id", (bid,)):

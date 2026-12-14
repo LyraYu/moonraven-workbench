@@ -74,6 +74,28 @@ def api_key():
     return key
 
 
+GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def call_gemini(model, body, timeout=180):
+    """调一次 Gemini generateContent，返回解析好的 JSON。Google 报错时抛出带原话的 RuntimeError。"""
+    req = urllib.request.Request(
+        GEMINI_ENDPOINT.format(model=model), data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key()})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")
+        try:
+            detail = json.loads(detail)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        raise RuntimeError(f"Google 返回 {e.code}：{detail}") from None
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"连不上 Google：{e.reason}") from None
+
+
 class GeminiImageGenerator:
     """Gemini 出图（generateContent 接口）。一次调用出一张；n 张就调 n 次。
 
@@ -84,7 +106,6 @@ class GeminiImageGenerator:
     default_model = "gemini-2.5-flash-image"
     price_each = {"gemini-2.5-flash-image": 0.039}
     price_unknown = 0.07          # 价目表里没列的模型，先按这个估
-    endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
     ext = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
 
@@ -111,19 +132,7 @@ class GeminiImageGenerator:
         return parts
 
     def _call(self, model, body):
-        req = urllib.request.Request(
-            self.endpoint.format(model=model), data=json.dumps(body).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-goog-api-key": api_key()})
-        try:
-            with urllib.request.urlopen(req, timeout=180) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")
-            try:
-                detail = json.loads(detail)["error"]["message"]
-            except (ValueError, KeyError, TypeError):
-                pass
-            raise RuntimeError(f"Google 返回 {e.code}：{detail}") from None
+        return call_gemini(model, body)
 
     def generate(self, task, out_base):
         if task["kind"] == "video":

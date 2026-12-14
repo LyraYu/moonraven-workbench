@@ -50,6 +50,31 @@ missing file, a video task without its first or last frame, a prompt that is
 word-for-word the same as an earlier one, and a video task sent to an
 image-only generator.
 
+## AI pre-checks (optional)
+
+Both gates can ask a cheap Gemini model for an opinion first. The person
+still decides; the AI never generates, keeps or drops anything by itself.
+
+- **Before Gate 1 — prompt check.** The model reads only the task's own
+  sentence (not the fixed style and character text) together with the list of
+  past mistakes, and flags words an image model is likely to draw wrongly or
+  refuse, vague counts or positions, and conflicts with the fixed text. If it
+  suggests a rewrite, one click applies it; the task then needs a new preview
+  and confirmation. Rewrites must keep every object, count and position the
+  author asked for, and describe a rare object instead of replacing it.
+- **Before Gate 2 — image pre-review.** The model compares each new image with
+  its prompt (and the character reference images, if any) and lists what
+  matches and what does not, for example "the lanterns hang from a branch,
+  not to the right of the doorstep".
+
+Each answer comes back in a fixed JSON format, so it is shown on the page and
+written into the batch record. In the first real run a check cost about
+US$0.0003 per prompt and US$0.0007 per image (default model
+`gemini-3.5-flash-lite`, set with `WB_CHECK_MODEL`). The image pre-review is a
+helper, not a judge: in that run it passed a sword drawn taller than a gate,
+which is why the rule now asks it to check relative sizes, and why the final
+decision stays with a person.
+
 ## Example results
 
 The first real batch (two tasks, about US$0.08). The second task asked for
@@ -84,6 +109,14 @@ Everything can also be done from the command line: `preview`, `confirm`,
 
 The review page and messages are in Chinese, because the studio works in
 Chinese.
+
+## Styles, characters and word replacements
+
+**锁定词表** ("lock list") on the review page edits `locks.json` without
+touching the file: each project's style sentence, each character's lock text
+and reference images (upload, mark final or trial, remove), and the word
+replacements. Clearing a name and saving removes that item. Every save first
+copies the old file into `锁定词表备份` ("lock list backups").
 
 ## Creating a batch
 
@@ -120,6 +153,8 @@ A new generator is one class in `generators.py`.
 sh test_flow.sh        # 20 checks: the whole flow, and that both gates hold
 python test_gemini.py  # 13 checks: the Gemini generator against fake responses
 python test_page.py    # 14 checks: creating a batch from the page
+python test_locks.py   # 14 checks: editing styles, characters and replacements
+python test_ai.py      # 15 checks: the AI pre-checks against fake responses
 ```
 
 None of them uses the network or spends money. Both run on GitHub Actions on
@@ -127,7 +162,5 @@ every push.
 
 ## Limits
 
-- The page creates image tasks; video tasks and editing `locks.json` are
-  still done in files.
-- Images only. Video needs waiting for an asynchronous result and is not built.
+- The page creates image tasks only; video tasks are not built.
 - One local user. The review page listens on 127.0.0.1 only.

@@ -18,3 +18,7 @@ jobs:
         run: python test_gemini.py
       - name: New-batch page
         run: python test_page.py
+      - name: Lock list page
+        run: python test_locks.py
+      - name: AI pre-checks (fake responses)
+        run: python test_ai.py
