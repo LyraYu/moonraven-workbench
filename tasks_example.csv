@@ -1,0 +1,4 @@
+seq,kind,generator,model,mode,ratio,duration,n,character,prompt,first_frame,last_frame,refs
+1,image,fake,,,16:9,,4,小黑鸟,只改姿势：它跳离地面一点，两只翅膀张开，地上留淡淡的影子。横画幅 16:9。,,,
+2,video,fake,,首尾帧,16:9,5,,小黑鸟,固定镜头，背景和画风保持不变。小黑鸟先站着停一拍，然后身子往下一蹲、压扁一点，再猛地跳起来，跳到最高处时两只翅膀张开。不要增加新的东西。,参考图/小黑鸟_站立_即梦_1211.png,参考图/小黑鸟_跳起_即梦_1211.png,
+3,image,fake,,,1:1,,1,,一件飞爪，居中，没有别的东西。,,,
