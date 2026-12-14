@@ -103,6 +103,7 @@ want("Download kept images (1 image)" in b1_en, "导出链接显示留下几张 
 want("参考图/鸟.png" in b1_en and "References/鸟.png" not in b1_en, "提醒里的文件路径不被翻译 / paths in warnings untouched")
 want("“大白鹅” is not in the lock list" in b1_en, "提醒翻成英文，用户的词保留 / warning translated, name kept")
 b2_en = pages["batch2"].decode()
+want("Gate 1: 2 to generate, est. 12 demo points" in b2_en, "第一关的花费单位翻成英文")
 want("Same prompt as batch 1, item 1" in b2_en, "一字不差的提醒翻成英文")
 want("Check failed: Can't reach Google: timed out" in b2_en, "AI 报错翻成英文")
 want("Attempt 1 failed: Google returned no image: SAFETY" in b2_en, "生成失败翻成英文")

@@ -78,7 +78,6 @@ PATTERNS = [
 
 PHRASES = {
     # 顶栏 / header
-    "工作台 · WORKBENCH": "WORKBENCH",
     "· Moon Raven 工作台": "· Moon Raven Workbench",
     "设置": "Settings",
     # 首页 / index
@@ -90,6 +89,7 @@ PHRASES = {
         "(keep, redo, drop).",
     "锁定词表（画风、角色、替换词）": "Lock list (styles, characters, replacements)",
     "还没有批次。点上面的「新建一批」。": "No batches yet. Click “New batch” above.",
+    "还没有批次": "No batches yet",
     "一共花了": "Spent so far",
     "其中 AI 检查": "of which AI checks",
     "出图": "images",

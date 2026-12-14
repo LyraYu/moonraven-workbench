@@ -24,62 +24,76 @@ import i18n
 import wb
 
 CSS = """
-:root{--ink:#1f2b46;--ink2:#4b5770;--dim:#7d889c;--blue:#4fa8c4;--blue-d:#2f86a3;--gold:#c2a066;
---page:#f1f5f6;--panel:#fbfdfd;--line:#dbe4e8;--line2:#c6d5dc;--sky1:#c4d9e1;--sky2:#dfeaee;--sky3:#ecf3f4;
---warn:#9a5b3b;--ok:#2f7d6b;--no:#b0553e}
+:root{--ink:#1f2b46;--ink2:#4b5770;--dim:#8a93a3;--line:#e1e7e9;--line2:#cbd5d9;--sky:#e3edf0;--blue:#4fa8c4;--gold:#c2a066;--ok:#3f7a6a;--no:#a2563f;--page:#f7f9f9;
+--serif:"Songti SC","Noto Serif CJK SC","Source Han Serif SC","SimSun",Georgia,serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--ink);
-font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Helvetica Neue",Arial,sans-serif;font-size:14.5px;line-height:1.65}
-.bar{background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 60%,var(--sky3) 100%);border-bottom:1px solid var(--line2)}
-.bar .in{max-width:1080px;margin:0 auto;padding:16px 24px;display:flex;align-items:center;gap:14px}
-.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink)}
-.brand img{width:48px;height:48px}
-.brand .name{font-family:Georgia,"Times New Roman",serif;font-size:21px;letter-spacing:.05em;line-height:1.15}
-.brand .sub{display:block;font-family:"PingFang SC","Microsoft YaHei",sans-serif;font-size:11.5px;letter-spacing:.2em;color:var(--ink2);margin-top:3px}
-.nav{margin-left:auto;display:flex;gap:26px}
-.nav a{color:var(--ink2);text-decoration:none;font-size:14px;padding:4px 0;border-bottom:2px solid transparent}
-.nav a:hover{color:var(--ink)}
-.nav a.on{color:var(--ink);border-bottom-color:var(--gold)}
-main{max-width:1080px;margin:0 auto;padding:30px 24px 90px}
-h1{font-size:23px;font-weight:600;margin:0 0 4px;letter-spacing:.02em}
-h2{font-size:16.5px;font-weight:600;margin:34px 0 12px;display:flex;align-items:center;gap:9px}
-h2:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold)}
-a{color:var(--blue-d)} .dim{color:var(--dim);font-size:13px}
-.gate{background:var(--sky3);border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:8px;padding:16px 20px;margin:20px 0}
-.gate b{font-size:16px}
-.card{display:grid;grid-template-columns:330px 1fr;gap:22px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0}
-.card img{max-width:100%;max-height:330px;border-radius:6px;border:1px solid var(--line);background:#fff;display:block}
-.prompt{white-space:pre-wrap;background:#f3f7f8;border-left:2px solid var(--line2);border-radius:0 6px 6px 0;padding:8px 12px;margin:8px 0;font-size:14px;line-height:1.75}
-.warn{color:var(--warn);font-size:13.5px;margin:4px 0}
-.tag{display:inline-block;border:1px solid var(--line2);border-radius:20px;padding:0 10px;font-size:12px;margin-right:8px;color:var(--ink2);background:#fff;vertical-align:1px}
-.tag.s-review{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
-.tag.s-kept{background:var(--ink);border-color:var(--ink);color:#fff}
-.tag.s-dropped{background:#e7ecee;border-color:#e7ecee;color:var(--dim)}
-button{font:inherit;font-size:14px;padding:6px 16px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;margin:0 6px 0 0;transition:border-color .15s,background .15s}
-button:hover{border-color:var(--blue)}
-button.main{background:var(--ink);border-color:var(--ink);color:#fff}
-button.main:hover{background:#2c3b5e;border-color:#2c3b5e}
-input[type=text],input[type=password],textarea,select,input[type=number]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line2);border-radius:6px;background:#fff;color:var(--ink)}
-input[type=text],input[type=password]{width:100%;margin:8px 0}
-.nav a.lang{margin-left:6px;padding-left:18px;border-left:1px solid var(--line2);border-bottom:0}
-input[type=text]:focus,textarea:focus,select:focus,input[type=number]:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(79,168,196,.15)}
+body{margin:0;background:var(--page);color:var(--ink);font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:14.5px;line-height:1.7}
+.side{position:fixed;left:0;top:0;bottom:0;width:240px;background:var(--sky);display:flex;flex-direction:column;padding:30px 0 22px}
+.brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ink);padding:0 24px}
+.brand img{width:42px;height:42px}
+.brand .name{font-family:Georgia,"Times New Roman",serif;font-size:18px;letter-spacing:.04em;line-height:1.2}
+.brand .sub{display:block;text-transform:uppercase;font-family:"PingFang SC","Microsoft YaHei",sans-serif;font-size:10.5px;letter-spacing:.22em;color:var(--dim);margin-top:2px}
+.nav{display:flex;flex-direction:column;margin:34px 0 0;padding:0 24px}
+.nav a,.side .head{font-size:14px;color:var(--ink2);text-decoration:none;padding:5px 0}
+.nav a:hover,.side .head:hover{color:var(--ink)}
+.nav a.on,.side .head.on{color:var(--ink)}
+.nav a.on:before,.side .head.on:before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--gold);margin:0 8px 0 -13px;vertical-align:3px}
+.side .head{display:block;margin:26px 24px 6px;padding:0 0 8px;border-bottom:1px solid rgba(31,43,70,.1);font-size:12px;letter-spacing:.14em;color:var(--dim)}
+.blist{flex:1;overflow-y:auto;padding:0 12px}
+.blist a.b{display:flex;gap:9px;align-items:baseline;padding:7px 12px;border-radius:3px;text-decoration:none;color:var(--ink2);font-size:13.5px;line-height:1.45}
+.blist a.b:hover{background:rgba(255,255,255,.45);color:var(--ink)}
+.blist a.b.on{background:rgba(255,255,255,.75);color:var(--ink)}
+.blist a.b small{display:block;font-size:11.5px;color:var(--dim);margin-top:1px}
+.blist .none{color:var(--dim);font-size:13px;padding:6px 12px}
+.dot{flex:none;display:inline-block;width:6px;height:6px;border-radius:50%;transform:translateY(-2px)}
+.dot.s-review{background:var(--blue)}.dot.s-done{background:var(--ink)}.dot.s-todo{box-shadow:inset 0 0 0 1px var(--dim)}
+.side .lang{margin:14px 24px 0;font-size:12.5px;color:var(--dim);text-decoration:none;letter-spacing:.04em}
+.side .lang:hover{color:var(--ink)}
+main{margin-left:240px;max-width:1080px;padding:46px 64px 110px}
+h1{font-family:var(--serif);font-size:25px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}
+h2{font-family:var(--serif);font-size:16.5px;font-weight:500;margin:52px 0 6px}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.dim{color:var(--dim);font-size:13px}
+.back{margin:0 0 10px;font-size:13px}.back a{color:var(--dim);text-decoration:none}
+.gate{margin:30px 0 6px;padding:22px 0 18px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gate b{font-family:var(--serif);font-size:17.5px;font-weight:500}
+.card{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:34px;padding:34px 0;border-bottom:1px solid var(--line)}
+.card img{max-width:100%;max-height:340px;display:block}
+.card b{font-family:var(--serif);font-weight:500;font-size:16px}
+.tag{font-size:12.5px;color:var(--ink2);margin-right:14px;white-space:nowrap}
+.tag:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--line2);margin-right:7px;vertical-align:2px}
+.tag.s-review:before{background:var(--blue)}.tag.s-kept:before{background:var(--ink)}.tag.s-dropped{color:var(--dim)}
+.tag.s-todo:before{background:transparent;box-shadow:inset 0 0 0 1px var(--dim)}
+.prompt{font-size:14.5px;line-height:1.95;margin:14px 0 10px;white-space:pre-wrap}
+ul{padding-left:18px;font-size:13px;line-height:1.85;margin:6px 0;color:var(--ink2)}
+.warn{color:#9a6a4a;font-size:13px;margin:3px 0}
+.ai{margin:18px 0 6px;font-size:13.5px;color:var(--ink2);line-height:1.8}
+.ai>b:first-child{display:block;font-weight:400;font-size:12px;letter-spacing:.08em;color:var(--dim);margin-bottom:2px}
+.ai b{font-weight:500;color:var(--ink)}.ai .ok{color:var(--ok)}.ai .no{color:var(--no)}
+.ai ul{list-style:none;padding:0;margin:4px 0}.ai li b{margin-right:4px}
+button{font:inherit;font-size:13.5px;padding:6px 20px;border:1px solid var(--line2);border-radius:2px;background:transparent;color:var(--ink);cursor:pointer;margin:0 8px 0 0;transition:border-color .2s,background .2s}
+button:hover{border-color:var(--ink)}
+button.main{background:var(--ink);border-color:var(--ink);color:#f7f9f9}
+button.main:hover{background:#2b3a5c}
+input[type=text],input[type=password]{font:inherit;font-size:14px;width:100%;border:0;border-bottom:1px solid var(--line2);background:transparent;padding:8px 0;margin:10px 0 14px;color:var(--ink);border-radius:0}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ink)}
+textarea,select,input[type=number]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line2);border-radius:2px;background:#fff;color:var(--ink)}
+textarea{width:100%;min-height:80px;margin:6px 0;line-height:1.8}
 input[type=file]{font-size:13px;color:var(--ink2)}
-textarea{width:100%;min-height:78px;margin:6px 0;line-height:1.7}
-ul{padding-left:20px;font-size:13.5px;line-height:1.8;margin:6px 0}
-.row{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0}
-.row .opts{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:13.5px;color:var(--ink2)}
+.row{border-top:1px solid var(--line);padding:22px 0}
+.row .opts{display:flex;flex-wrap:wrap;gap:18px;align-items:center;font-size:13px;color:var(--ink2)}
 .row .opts label{display:flex;gap:6px;align-items:center}
-.field{margin:12px 0}.field b{display:inline-block;width:110px;font-weight:600}
-.err{border:1px solid #e6c9bd;border-left:3px solid var(--no);color:var(--no);background:#fbf4f1;border-radius:8px;padding:10px 14px;margin:14px 0}
-.ai{border:1px dashed #a9cfdb;background:#f3f8f9;border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13.5px;line-height:1.7}
-.ai b{color:var(--ink)}.ai .ok{color:var(--ok)}.ai .no{color:var(--no)}
+.field{margin:12px 0}.field b{display:inline-block;width:110px;font-weight:500}
+.err{color:var(--no);padding:12px 0;margin:14px 0;border-top:1px solid #e8d3cb;border-bottom:1px solid #e8d3cb}
 .inline{display:inline}
-.back{margin:0 0 6px;font-size:13px}.back a{color:var(--dim);text-decoration:none}.back a:hover{color:var(--blue-d)}
-.batch{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
-.batch a.t{color:var(--ink);text-decoration:none;font-weight:600;margin-right:6px}
-.batch a.t:hover{color:var(--blue-d)}
+.batch{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;padding:16px 0;border-bottom:1px solid var(--line)}
+.batch:first-of-type{border-top:1px solid var(--line)}
+.batch a.t{font-family:var(--serif);font-size:16px;color:var(--ink);text-decoration:none;margin-right:16px}
+.batch a.t:hover{text-decoration:underline;text-decoration-color:var(--gold)}
 .batch .dim{margin-left:auto}
-.empty{padding:26px;text-align:center;color:var(--dim);border:1px dashed var(--line2);border-radius:10px}
+.empty{color:var(--dim);padding:20px 0}
+.langs a.on{text-decoration-color:var(--gold)}
+@media (max-width:820px){.side{position:static;width:auto;padding:18px 0}.blist{max-height:220px}main{margin-left:0;padding:28px 22px 80px}.card{grid-template-columns:1fr}}
 """
 
 
@@ -106,23 +120,38 @@ def st(s):
     return i18n.STATUS_EN.get(s, s) if i18n.lang() == "en" else s
 
 
-NAV = [("/", "批次"), ("/new", "新建一批"), ("/locks", "锁定词表"), ("/settings", "设置")]
+NAV = [("/new", "新建一批"), ("/locks", "锁定词表"), ("/settings", "设置")]
 
 
-def page(title, body, active=None):
-    """每一页都套同一个顶栏：logo、名字、三个入口。"""
+def batch_list(active_batch=None):
+    """侧栏里的批次列表，像对话应用左边的历史对话。小圆点：蓝=有图等审，空心=还有没生成的，深色=审完了。"""
+    con = wb.db()
+    items = ""
+    for b in con.execute("SELECT * FROM batches ORDER BY id DESC LIMIT 60"):
+        sts = {t["status"] for t in wb.tasks_of(con, b["id"])}
+        key = "review" if "待审" in sts else "todo" if "待生成" in sts else "done"
+        on = " on" if b["id"] == active_batch else ""
+        items += (f'<a class="b{on}" href="/batch/{b["id"]}"><i class="dot s-{key}"></i>'
+                  f'<span>{e(b["name"])}<small>第 {b["id"]} 批 · {e(b["project"])}</small></span></a>')
+    return items or '<p class=none>还没有批次</p>'
+
+
+def page(title, body, active=None, active_batch=None):
+    """每一页都套同一个侧栏：logo、入口、批次列表、语言。"""
     if active is None:
         active = {"新建一批": "/new", "锁定词表": "/locks", "设置": "/settings"}.get(title, "/")
     nav = "".join(f'<a href="{href}" class="{"on" if href == active else ""}">{name}</a>' for href, name in NAV)
     other = "en" if i18n.lang() == "zh" else "zh"
-    nav += f'<a class=lang href="/lang/{other}">{"EN" if other == "en" else i18n.protect("中文")}</a>'
-    bar = (f'<header class=bar><div class=in><a class=brand href="/"><img src="/static/logo.png" alt="">'
-           f'<span class=name>Moon Raven<span class=sub>工作台 · WORKBENCH</span></span></a>'
-           f'<nav class=nav>{nav}</nav></div></header>')
+    lang_link = f'<a class=lang href="/lang/{other}">{"English" if other == "en" else i18n.protect("中文")}</a>'
+    side = (f'<aside class=side><a class=brand href="/"><img src="/static/logo.png" alt="">'
+            f'<span class=name>Moon Raven<span class=sub>工作台</span></span></a>'
+            f'<nav class=nav>{nav}</nav>'
+            f'<a class="head{" on" if active == "/" and not active_batch else ""}" href="/">批次</a>'
+            f'<div class=blist>{batch_list(active_batch)}</div>{lang_link}</aside>')
     out = (f'<!doctype html><html lang="{"zh-CN" if i18n.lang() == "zh" else "en"}"><meta charset=utf-8>'
            f'<meta name=viewport content="width=device-width,initial-scale=1">'
            f'<title>{es(title)} · Moon Raven 工作台</title><link rel=icon href="/static/favicon.png">'
-           f"<style>{CSS}</style>{bar}<main>{body}</main>")
+           f"<style>{CSS}</style>{side}<main>{body}</main>")
     return i18n.translate(out).encode("utf-8")
 
 
@@ -148,8 +177,7 @@ def index(con):
                  f'{tags}<span class="dim">{e(b["created_at"])}</span></div>')
     return page("工作台", f'<h1>所有批次</h1><p class=dim>生成器选 gemini 的出真图、花真钱；选 fake 的出占位图。'
                          f'每一批先过第一关（看提示词和花费），出完再过第二关（留、重做、不要）。</p>'
-                         f'<p><a href="/new"><button class=main>新建一批</button></a> '
-                         f'<a href="/locks"><button>锁定词表（画风、角色、替换词）</button></a></p>'
+                         f'<p><a href="/new"><button class=main>新建一批</button></a></p>'
                          f'{spent_line(wb.spending(con))}'
                          f'<h2>批次</h2>{rows or "<div class=empty>还没有批次。点上面的「新建一批」。</div>"}')
 
@@ -230,7 +258,7 @@ def batch(con, bid):
     gate = ""
     if todo:
         wb.preview(con, bid)
-        gate = (f'<div class=gate><b>第一关：这 {len(todo)} 条要生成，预计 {e(cost_text(todo))}</b>'
+        gate = (f'<div class=gate><b>第一关：这 {len(todo)} 条要生成，预计 {es(cost_text(todo))}</b>'
                 f'<p class=dim>先看下面每一条的提示词、参考图和提醒。确认之后才会生成；'
                 f'真图一张要等十几秒到一分钟，点了之后页面会转一会儿。</p>'
                 f'<form class=inline method=post action="/confirm/{bid}"><button class=main>确认，开始生成</button></form> '
@@ -248,7 +276,7 @@ def batch(con, bid):
     return page(f"第 {bid} 批", f'<p class=back><a href="/">← 所有批次</a></p>'
                 f'<h1>第 {bid} 批 · {e(b["project"])} · {e(b["name"])}</h1>'
                 f'<p class=dim>建于 {e(b["created_at"])} · <a href="/record/{bid}">这一批的记录</a>{export}</p>'
-                f'{spent_line(wb.spending(con, bid), "这一批")}{gate}{cards}')
+                f'{spent_line(wb.spending(con, bid), "这一批")}{gate}{cards}', active_batch=bid)
 
 
 def task_row(i, locks):
