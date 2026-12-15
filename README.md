@@ -9,6 +9,8 @@ every attempt.
 
 ![Review page after a batch](docs/review_page.jpg)
 
+**Try it in the browser:** [lyrayu.pages.dev/workbench](https://lyrayu.pages.dev/workbench/) walks through one real batch, gate by gate. Nothing is generated or charged there.
+
 ## Why
 
 Before this tool, each image was made by hand in a web app: copy the
